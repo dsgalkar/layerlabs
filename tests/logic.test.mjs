@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import { parseStlRawData } from '../src/utils/stlParser.ts';
+import { toRazorpayPaise, verifyRazorpaySignature } from '../api/_signature.ts';
 import {
   calculateCustomQuote,
   EMAIL_REGEX,
@@ -8,6 +10,19 @@ import {
   PINCODE_REGEX,
   isValidIndianPhone,
 } from '../src/utils/pricing.ts';
+import {
+  DEFAULT_PROMOS,
+  evaluatePromoCode,
+  formatCardNumber,
+  formatExpiryInput,
+  hashDemoPassword,
+  isSafeImageUrl,
+  isValidUpiId,
+  luhnCheck,
+  slugifyProductId,
+  validateDemoCard,
+  validateProductDraft,
+} from '../src/utils/store.ts';
 
 function buildBinaryCubeStl(w = 10, d = 20, h = 30) {
   const triangles = [
@@ -152,4 +167,151 @@ test('Validation regexes: email, phone, PIN, GSTIN', () => {
 
   assert.equal(GSTIN_REGEX.test('27AABCU9603R1ZM'), true);
   assert.equal(GSTIN_REGEX.test('INVALID123'), false);
+});
+
+test('Store helpers: demo password hashing, slugify, and safe image URLs', () => {
+  const h1 = hashDemoPassword('Admin@123');
+  const h2 = hashDemoPassword('Admin@123');
+  const h3 = hashDemoPassword('Different@123');
+  assert.equal(h1, h2);
+  assert.notEqual(h1, h3);
+  assert.ok(!h1.includes('Admin@123'));
+
+  assert.equal(slugifyProductId('Origami Desk Lamp!'), 'origami-desk-lamp');
+  assert.ok(slugifyProductId('!!!').startsWith('article-'));
+
+  assert.equal(isSafeImageUrl('/images/prod-spiral-lamp.jpg'), true);
+  assert.equal(isSafeImageUrl('https://cdn.example.com/a.jpg'), true);
+  assert.equal(isSafeImageUrl('data:image/png;base64,iVBOR'), true);
+  assert.equal(isSafeImageUrl('javascript:alert(1)'), false);
+});
+
+test('Store helpers: promo evaluation respects active flag and minimum order', () => {
+  const ok = evaluatePromoCode('layer10', 1000, DEFAULT_PROMOS);
+  assert.equal(ok.ok, true);
+  assert.equal(ok.discountAmount, 100);
+
+  const tooLow = evaluatePromoCode('BULK15', 1500, DEFAULT_PROMOS);
+  assert.equal(tooLow.ok, false);
+  assert.match(tooLow.error ?? '', /3,000/);
+
+  const meetsMin = evaluatePromoCode('BULK15', 4000, DEFAULT_PROMOS);
+  assert.equal(meetsMin.ok, true);
+  assert.equal(meetsMin.discountAmount, 600);
+
+  const paused = evaluatePromoCode('PAUSE5', 2000, [
+    { code: 'PAUSE5', discountPct: 5, minOrder: 0, active: false, description: 'paused' },
+  ]);
+  assert.equal(paused.ok, false);
+});
+
+test('Store helpers: product validation catches invalid prices and missing swatches', () => {
+  const valid = validateProductDraft({
+    name: 'Hexagon Wall Shelf',
+    price: 1200,
+    compareAtPrice: 1500,
+    tagline: 'Modular matte navy wall display hexagon',
+    image: '/images/prod-wall-clock.jpg',
+    swatches: [{ id: 'navy', name: 'Navy', hex: '#062758' }],
+  });
+  assert.equal(valid.ok, true);
+
+  assert.equal(
+    validateProductDraft({
+      name: 'Ab',
+      price: 100,
+      tagline: 'Short valid tagline',
+      image: '/images/a.jpg',
+      swatches: [{ id: 'navy', name: 'Navy', hex: '#062758' }],
+    }).ok,
+    false
+  );
+  assert.equal(
+    validateProductDraft({
+      name: 'Valid Name',
+      price: 1000,
+      compareAtPrice: 900,
+      tagline: 'Short valid tagline',
+      image: '/images/a.jpg',
+      swatches: [{ id: 'navy', name: 'Navy', hex: '#062758' }],
+    }).ok,
+    false
+  );
+  assert.equal(
+    validateProductDraft({
+      name: 'Valid Name',
+      price: 1000,
+      tagline: 'Short valid tagline',
+      image: '/images/a.jpg',
+      swatches: [],
+    }).ok,
+    false
+  );
+});
+
+test('Demo payment validation: UPI, Luhn card check, formatters, and expiry', () => {
+  assert.equal(isValidUpiId('demo.user@okhdfcbank'), true);
+  assert.equal(isValidUpiId('not-a-upi'), false);
+
+  assert.equal(luhnCheck('4242 4242 4242 4242'), true);
+  assert.equal(luhnCheck('6070 9400 0000 0009'), true);
+  assert.equal(luhnCheck('4242 4242 4242 4241'), false);
+
+  assert.equal(formatCardNumber('4242424242424242'), '4242 4242 4242 4242');
+  assert.equal(formatExpiryInput('1229'), '12/29');
+
+  const okVisa = validateDemoCard({
+    holder: 'Aarav Sharma',
+    number: '4242 4242 4242 4242',
+    expiry: '12/29',
+    cvv: '424',
+  });
+  assert.equal(okVisa.ok, true);
+  assert.equal(okVisa.brand, 'Visa');
+
+  const expired = validateDemoCard({
+    holder: 'Aarav Sharma',
+    number: '4242 4242 4242 4242',
+    expiry: '01/20',
+    cvv: '424',
+  });
+  assert.equal(expired.ok, false);
+});
+
+test('Razorpay helpers: paise conversion and timing-safe HMAC-SHA256 verification', () => {
+  assert.equal(toRazorpayPaise(1699), 169900);
+  assert.equal(toRazorpayPaise(12.345), 1235);
+  assert.equal(toRazorpayPaise(0), null);
+  assert.equal(toRazorpayPaise(-100), null);
+  assert.equal(toRazorpayPaise(Number.NaN), null);
+  assert.equal(toRazorpayPaise(99_999_999), null);
+
+  const secret = 'test_secret_12345';
+  const orderId = 'order_Test123456';
+  const paymentId = 'pay_Test654321';
+  const validSig = crypto
+    .createHmac('sha256', secret)
+    .update(`${orderId}|${paymentId}`)
+    .digest('hex');
+
+  assert.equal(
+    verifyRazorpaySignature({ orderId, paymentId, signature: validSig, keySecret: secret }),
+    true
+  );
+  assert.equal(
+    verifyRazorpaySignature({ orderId, paymentId, signature: `${validSig.slice(0, -1)}0`, keySecret: secret }),
+    false
+  );
+  assert.equal(
+    verifyRazorpaySignature({ orderId, paymentId, signature: validSig, keySecret: 'wrong_secret' }),
+    false
+  );
+  assert.equal(
+    verifyRazorpaySignature({ orderId, paymentId, signature: 'short', keySecret: secret }),
+    false
+  );
+  assert.equal(
+    verifyRazorpaySignature({ orderId: '', paymentId, signature: validSig, keySecret: secret }),
+    false
+  );
 });

@@ -1,9 +1,9 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { CheckCircle2 } from 'lucide-react';
-import { useCart } from './CartContext';
+import { useStore } from './StoreContext';
 
 export function ToastBanner() {
-  const { toast } = useCart();
+  const { toast } = useStore();
 
   return (
     <div

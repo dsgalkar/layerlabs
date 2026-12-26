@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE } from '../data/catalog';
+import { evaluatePromoCode } from '../utils/store';
+import { useStore } from './StoreContext';
 
 export interface CartItem {
   cartKey: string;
@@ -23,11 +25,6 @@ export interface CartItem {
   };
 }
 
-interface ToastMessage {
-  id: number;
-  text: string;
-}
-
 interface CartContextValue {
   items: CartItem[];
   isOpen: boolean;
@@ -40,6 +37,7 @@ interface CartContextValue {
   promoCode: string;
   promoError: string;
   promoApplied: boolean;
+  promoDiscountPct: number;
   applyPromo: (code: string) => void;
   removePromo: () => void;
   itemCount: number;
@@ -48,7 +46,6 @@ interface CartContextValue {
   shipping: number;
   total: number;
   amountToFreeShipping: number;
-  toast: ToastMessage | null;
   notify: (text: string) => void;
 }
 
@@ -87,12 +84,12 @@ function loadSafeCart(): CartItem[] {
 }
 
 export function CartProvider({ children }: { children: ReactNode }) {
+  const { promoCodes, notify } = useStore();
   const [items, setItems] = useState<CartItem[]>(loadSafeCart);
   const [isOpen, setIsOpen] = useState(false);
   const [promoCode, setPromoCode] = useState('');
   const [promoApplied, setPromoApplied] = useState(false);
   const [promoError, setPromoError] = useState('');
-  const [toast, setToast] = useState<ToastMessage | null>(null);
 
   useEffect(() => {
     try {
@@ -111,15 +108,21 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
   }, [items.length, promoApplied, promoCode, promoError]);
 
-  const notify = useCallback((text: string) => {
-    setToast({ id: Date.now(), text });
-  }, []);
+  const subtotalRaw = useMemo(
+    () => items.reduce((acc, i) => acc + i.price * i.quantity, 0),
+    [items]
+  );
 
+  // Drop applied promo cleanly if admin deletes/deactivates it or cart drops below minOrder
   useEffect(() => {
-    if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), 3200);
-    return () => window.clearTimeout(t);
-  }, [toast]);
+    if (!promoApplied || !promoCode) return;
+    const check = evaluatePromoCode(promoCode, subtotalRaw, promoCodes);
+    if (!check.ok) {
+      setPromoApplied(false);
+      setPromoCode('');
+      setPromoError(check.error ?? 'Promo code is no longer valid.');
+    }
+  }, [promoApplied, promoCode, subtotalRaw, promoCodes]);
 
   const addItem = useCallback(
     (incoming: Omit<CartItem, 'cartKey'>) => {
@@ -168,23 +171,22 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setPromoError('');
   }, []);
 
-  const applyPromo = useCallback((rawCode: string) => {
-    const clean = rawCode.trim().toUpperCase();
-    if (!clean) {
-      setPromoError('Enter a promo code to apply a discount.');
-      return;
-    }
-    if (clean === 'LAYER10' || clean === 'MRS10') {
-      setPromoCode(clean);
-      setPromoApplied(true);
-      setPromoError('');
-      notify(`Code ${clean} applied — 10% off your order`);
-    } else {
-      setPromoApplied(false);
-      setPromoCode('');
-      setPromoError('Code not recognized. Try LAYER10 for 10% off.');
-    }
-  }, [notify]);
+  const applyPromo = useCallback(
+    (rawCode: string) => {
+      const result = evaluatePromoCode(rawCode, subtotalRaw, promoCodes);
+      if (result.ok && result.promo) {
+        setPromoCode(result.promo.code);
+        setPromoApplied(true);
+        setPromoError('');
+        notify(`Code ${result.promo.code} applied — ${result.promo.discountPct}% off your order`);
+      } else {
+        setPromoApplied(false);
+        setPromoCode('');
+        setPromoError(result.error ?? 'Code not recognized.');
+      }
+    },
+    [notify, promoCodes, subtotalRaw]
+  );
 
   const removePromo = useCallback(() => {
     setPromoApplied(false);
@@ -194,8 +196,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<CartContextValue>(() => {
     const itemCount = items.reduce((acc, i) => acc + i.quantity, 0);
-    const subtotal = items.reduce((acc, i) => acc + i.price * i.quantity, 0);
-    const discount = promoApplied ? Math.round(subtotal * 0.1) : 0;
+    const subtotal = subtotalRaw;
+    const activePromo = promoApplied
+      ? evaluatePromoCode(promoCode, subtotal, promoCodes)
+      : { ok: false, discountAmount: 0, promo: undefined };
+    const discount = activePromo.ok ? activePromo.discountAmount : 0;
+    const promoDiscountPct = activePromo.ok && activePromo.promo ? activePromo.promo.discountPct : 0;
     const afterDiscount = Math.max(0, subtotal - discount);
     const shipping =
       afterDiscount === 0 || afterDiscount >= FREE_SHIPPING_THRESHOLD ? 0 : STANDARD_SHIPPING_FEE;
@@ -214,6 +220,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       promoCode,
       promoError,
       promoApplied,
+      promoDiscountPct,
       applyPromo,
       removePromo,
       itemCount,
@@ -222,10 +229,24 @@ export function CartProvider({ children }: { children: ReactNode }) {
       shipping,
       total,
       amountToFreeShipping,
-      toast,
       notify,
     };
-  }, [items, isOpen, promoCode, promoError, promoApplied, toast, addItem, updateQuantity, removeItem, clearCart, applyPromo, removePromo, notify]);
+  }, [
+    items,
+    isOpen,
+    subtotalRaw,
+    promoCode,
+    promoError,
+    promoApplied,
+    promoCodes,
+    addItem,
+    updateQuantity,
+    removeItem,
+    clearCart,
+    applyPromo,
+    removePromo,
+    notify,
+  ]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

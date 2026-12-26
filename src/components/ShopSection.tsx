@@ -1,14 +1,14 @@
 import { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowUpDown, Eye, ShoppingBag, Star } from 'lucide-react';
+import { ArrowUpDown, Eye, Heart, ShoppingBag, Star } from 'lucide-react';
 import {
   CATEGORIES,
-  PRODUCTS,
   formatINR,
   type CategoryId,
   type Product,
 } from '../data/catalog';
 import { useCart } from './CartContext';
+import { useStore } from './StoreContext';
 
 interface ShopSectionProps {
   onSelectProduct: (product: Product) => void;
@@ -18,6 +18,7 @@ type SortOption = 'featured' | 'price-asc' | 'price-desc' | 'rating';
 
 export function ShopSection({ onSelectProduct }: ShopSectionProps) {
   const { addItem } = useCart();
+  const { products, isWishlisted, toggleWishlist } = useStore();
   const [activeCategory, setActiveCategory] = useState<CategoryId>('all');
   const [sortBy, setSortBy] = useState<SortOption>('featured');
   const [selectedSwatches, setSelectedSwatches] = useState<Record<string, string>>({});
@@ -25,16 +26,17 @@ export function ShopSection({ onSelectProduct }: ShopSectionProps) {
   const filteredProducts = useMemo(() => {
     const base =
       activeCategory === 'all'
-        ? PRODUCTS
-        : PRODUCTS.filter((p) => p.category === activeCategory);
+        ? products
+        : products.filter((p) => p.category === activeCategory);
     const list = [...base];
     if (sortBy === 'price-asc') list.sort((a, b) => a.price - b.price);
     else if (sortBy === 'price-desc') list.sort((a, b) => b.price - a.price);
     else if (sortBy === 'rating') list.sort((a, b) => b.rating - a.rating);
     return list;
-  }, [activeCategory, sortBy]);
+  }, [products, activeCategory, sortBy]);
 
   const handleQuickAdd = (product: Product) => {
+    if (!product.inStock) return;
     const activeSwatchId = selectedSwatches[product.id] ?? product.swatches[0].id;
     const sw = product.swatches.find((s) => s.id === activeSwatchId) ?? product.swatches[0];
     addItem({
@@ -92,8 +94,8 @@ export function ShopSection({ onSelectProduct }: ShopSectionProps) {
             const active = activeCategory === cat.id;
             const count =
               cat.id === 'all'
-                ? PRODUCTS.length
-                : PRODUCTS.filter((p) => p.category === cat.id).length;
+                ? products.length
+                : products.filter((p) => p.category === cat.id).length;
             return (
               <button
                 key={cat.id}
@@ -170,20 +172,47 @@ export function ShopSection({ onSelectProduct }: ShopSectionProps) {
                       />
                     </button>
 
-                    {product.badge && (
+                    {!product.inStock ? (
+                      <span className="pointer-events-none absolute left-3 top-3 rounded-full bg-[#B91C1C]/95 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-sm">
+                        Out of Stock
+                      </span>
+                    ) : product.badge ? (
                       <span className="pointer-events-none absolute left-3 top-3 rounded-full bg-[#062758]/92 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-sm">
                         {product.badge}
                       </span>
-                    )}
+                    ) : null}
 
-                    <button
-                      type="button"
-                      onClick={() => onSelectProduct(product)}
-                      aria-label={`Quick view ${product.name}`}
-                      className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-white/92 text-[#062758] shadow-sm backdrop-blur-sm transition-[opacity,transform,color] duration-200 hover:bg-[#0367D9] hover:text-white lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100"
-                    >
-                      <Eye className="h-4 w-4" aria-hidden="true" />
-                    </button>
+                    <div className="absolute right-3 top-3 flex flex-col gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => toggleWishlist(product.id)}
+                        aria-label={
+                          isWishlisted(product.id)
+                            ? `Remove ${product.name} from wishlist`
+                            : `Add ${product.name} to wishlist`
+                        }
+                        aria-pressed={isWishlisted(product.id)}
+                        className={`flex h-9 w-9 items-center justify-center rounded-full shadow-sm backdrop-blur-sm transition-colors ${
+                          isWishlisted(product.id)
+                            ? 'bg-rose-500 text-white hover:bg-rose-600'
+                            : 'bg-white/92 text-[#062758] hover:bg-white hover:text-rose-600'
+                        }`}
+                      >
+                        <Heart
+                          className={`h-4 w-4 ${isWishlisted(product.id) ? 'fill-current' : ''}`}
+                          aria-hidden="true"
+                        />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onSelectProduct(product)}
+                        aria-label={`Quick view ${product.name}`}
+                        className="flex h-9 w-9 items-center justify-center rounded-full bg-white/92 text-[#062758] shadow-sm backdrop-blur-sm transition-[opacity,transform,color] duration-200 hover:bg-[#0367D9] hover:text-white lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100"
+                      >
+                        <Eye className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
 
                   {/* Product Details */}
@@ -264,11 +293,12 @@ export function ShopSection({ onSelectProduct }: ShopSectionProps) {
 
                       <button
                         type="button"
+                        disabled={!product.inStock}
                         onClick={() => handleQuickAdd(product)}
-                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#062758] px-4 text-[13px] font-semibold text-white transition-colors hover:bg-[#0367D9]"
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#062758] px-4 text-[13px] font-semibold text-white transition-colors hover:bg-[#0367D9] disabled:cursor-not-allowed disabled:bg-[#9FB2CC]"
                       >
                         <ShoppingBag className="h-3.5 w-3.5" aria-hidden="true" />
-                        Add
+                        {product.inStock ? 'Add' : 'Sold Out'}
                       </button>
                     </div>
                   </div>

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Check, Clock, Layers, Ruler, Scale, ShoppingBag, Star, X } from 'lucide-react';
+import { Check, Clock, Heart, Layers, Ruler, Scale, ShoppingBag, Star, X } from 'lucide-react';
 import { formatINR, type Product } from '../data/catalog';
 import { useCart } from './CartContext';
+import { useStore } from './StoreContext';
 
 interface ProductModalProps {
   product: Product | null;
@@ -11,6 +12,7 @@ interface ProductModalProps {
 
 export function ProductModal({ product, onClose }: ProductModalProps) {
   const { addItem, openCart } = useCart();
+  const { isWishlisted, toggleWishlist } = useStore();
   const [swatchId, setSwatchId] = useState('');
   const [customText, setCustomText] = useState('');
   const [qty, setQty] = useState(1);
@@ -238,11 +240,35 @@ export function ProductModal({ product, onClose }: ProductModalProps) {
 
                 <button
                   type="button"
+                  disabled={!product.inStock}
                   onClick={handleAdd}
-                  className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-[#062758] px-6 text-[15px] font-semibold text-white transition-colors hover:bg-[#0367D9]"
+                  className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-[#062758] px-6 text-[15px] font-semibold text-white transition-colors hover:bg-[#0367D9] disabled:cursor-not-allowed disabled:bg-[#9FB2CC]"
                 >
                   <ShoppingBag className="h-4 w-4" aria-hidden="true" />
-                  Add to Cart — {formatINR(product.price * qty)}
+                  {product.inStock
+                    ? `Add to Cart — ${formatINR(product.price * qty)}`
+                    : 'Currently Out of Stock'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => toggleWishlist(product.id)}
+                  aria-label={
+                    isWishlisted(product.id)
+                      ? `Remove ${product.name} from wishlist`
+                      : `Save ${product.name} to wishlist`
+                  }
+                  aria-pressed={isWishlisted(product.id)}
+                  className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                    isWishlisted(product.id)
+                      ? 'border-rose-300 bg-rose-50 text-rose-600'
+                      : 'border-[#CBD8EA] bg-white text-[#062758] hover:border-rose-300 hover:text-rose-600'
+                  }`}
+                >
+                  <Heart
+                    className={`h-5 w-5 ${isWishlisted(product.id) ? 'fill-current' : ''}`}
+                    aria-hidden="true"
+                  />
                 </button>
               </div>
             </div>

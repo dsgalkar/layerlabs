@@ -1,8 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useScroll, useSpring, AnimatePresence } from 'framer-motion';
-import { Menu, Search, ShoppingBag, X } from 'lucide-react';
+import {
+  ChevronDown,
+  Heart,
+  LogOut,
+  Menu,
+  Package,
+  Search,
+  ShieldCheck,
+  ShoppingBag,
+  User,
+  X,
+} from 'lucide-react';
 import { useCart } from './CartContext';
-import { PRODUCTS, formatINR, type Product } from '../data/catalog';
+import { useStore } from './StoreContext';
+import { formatINR, type Product } from '../data/catalog';
 
 interface HeaderProps {
   onSelectProduct: (product: Product) => void;
@@ -18,9 +30,20 @@ const NAV_LINKS = [
 
 export function Header({ onSelectProduct }: HeaderProps) {
   const { itemCount, openCart } = useCart();
+  const {
+    products,
+    wishlistIds,
+    openWishlist,
+    currentUser,
+    openAuth,
+    openAccount,
+    openAdmin,
+    logout,
+  } = useStore();
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [query, setQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
   const headerRef = useRef<HTMLElement>(null);
@@ -50,6 +73,7 @@ export function Header({ onSelectProduct }: HeaderProps) {
       if (e.key === 'Escape') {
         setSearchOpen(false);
         setMobileOpen(false);
+        setUserMenuOpen(false);
       }
     };
     const onResize = () => {
@@ -58,6 +82,7 @@ export function Header({ onSelectProduct }: HeaderProps) {
     const onClickOutside = (e: MouseEvent) => {
       if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
         setSearchOpen(false);
+        setUserMenuOpen(false);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -72,15 +97,15 @@ export function Header({ onSelectProduct }: HeaderProps) {
 
   const searchResults = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return PRODUCTS.slice(0, 4);
-    return PRODUCTS.filter(
+    if (!q) return products.slice(0, 4);
+    return products.filter(
       (p) =>
         p.name.toLowerCase().includes(q) ||
         p.categoryLabel.toLowerCase().includes(q) ||
         p.material.toLowerCase().includes(q) ||
         p.tagline.toLowerCase().includes(q)
     );
-  }, [query]);
+  }, [products, query]);
 
   return (
     <header ref={headerRef} className="sticky top-0 z-50 w-full">
@@ -133,10 +158,13 @@ export function Header({ onSelectProduct }: HeaderProps) {
           </nav>
 
           {/* Right Actions */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <button
               type="button"
-              onClick={() => setSearchOpen((v) => !v)}
+              onClick={() => {
+                setSearchOpen((v) => !v);
+                setUserMenuOpen(false);
+              }}
               aria-label="Search LayerLabs articles"
               aria-expanded={searchOpen}
               className="flex h-11 w-11 items-center justify-center rounded-full text-[#062758] transition-colors hover:bg-[#EEF3FA] hover:text-[#0367D9]"
@@ -144,18 +172,164 @@ export function Header({ onSelectProduct }: HeaderProps) {
               <Search className="h-5 w-5" aria-hidden="true" />
             </button>
 
-            <a
-              href="#custom-studio"
-              className="hidden items-center rounded-full bg-[#EEF3FA] px-4 py-2.5 text-[13.5px] font-semibold text-[#062758] transition-colors hover:bg-[#DFE9F6] hover:text-[#0367D9] sm:inline-flex"
+            <button
+              type="button"
+              onClick={() => {
+                setUserMenuOpen(false);
+                openWishlist();
+              }}
+              aria-label={`Open wishlist, ${wishlistIds.length} saved items`}
+              className="relative flex h-11 w-11 items-center justify-center rounded-full text-[#062758] transition-colors hover:bg-[#EEF3FA] hover:text-rose-600"
             >
-              Upload STL
-            </a>
+              <Heart className={`h-5 w-5 ${wishlistIds.length > 0 ? 'fill-rose-500 text-rose-500' : ''}`} aria-hidden="true" />
+              {wishlistIds.length > 0 && (
+                <span className="font-mono-spec absolute right-1 top-1 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">
+                  {wishlistIds.length}
+                </span>
+              )}
+            </button>
+
+            {/* Account / Admin Menu */}
+            {currentUser ? (
+              <div className="relative hidden sm:block">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUserMenuOpen((v) => !v);
+                    setSearchOpen(false);
+                  }}
+                  aria-expanded={userMenuOpen}
+                  aria-haspopup="menu"
+                  aria-label="Open account menu"
+                  className="inline-flex h-11 items-center gap-2 rounded-full border border-[#D5E0EE] bg-[#F7F9FC] pl-2 pr-3 text-[13.5px] font-semibold text-[#062758] transition-colors hover:border-[#0367D9] hover:text-[#0367D9]"
+                >
+                  <span
+                    className={`flex h-7 w-7 items-center justify-center rounded-full text-[12px] font-bold text-white ${
+                      currentUser.role === 'admin' ? 'bg-[#0367D9]' : 'bg-[#062758]'
+                    }`}
+                  >
+                    {currentUser.name.slice(0, 1).toUpperCase()}
+                  </span>
+                  <span className="max-w-[92px] truncate hidden md:inline">
+                    {currentUser.name.split(' ')[0]}
+                  </span>
+                  <ChevronDown className="h-3.5 w-3.5 text-[#52698A]" aria-hidden="true" />
+                </button>
+
+                <AnimatePresence>
+                  {userMenuOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 6, scale: 0.98 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 4, scale: 0.98 }}
+                      transition={{ duration: 0.14 }}
+                      role="menu"
+                      className="absolute right-0 mt-2 w-60 overflow-hidden rounded-2xl border border-[#DCE5F2] bg-white p-1.5 shadow-[0_18px_40px_-14px_rgba(1,27,66,0.28)]"
+                    >
+                      <div className="border-b border-[#EEF3FA] px-3 py-2.5">
+                        <p className="truncate text-[14px] font-bold text-[#011B42]">
+                          {currentUser.name}
+                        </p>
+                        <p className="truncate text-[12px] text-[#52698A]">{currentUser.email}</p>
+                        <span
+                          className={`mt-1.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
+                            currentUser.role === 'admin'
+                              ? 'bg-[#EDF5FF] text-[#0367D9]'
+                              : 'bg-emerald-50 text-[#0D7A5F]'
+                          }`}
+                        >
+                          {currentUser.role === 'admin' && <ShieldCheck className="h-3 w-3" />}
+                          {currentUser.role === 'admin' ? 'Administrator' : 'Customer Account'}
+                        </span>
+                      </div>
+
+                      <div className="py-1">
+                        {currentUser.role === 'admin' && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setUserMenuOpen(false);
+                              openAdmin();
+                            }}
+                            className="flex min-h-[40px] w-full items-center gap-2.5 rounded-xl px-3 text-[13.5px] font-semibold text-[#0367D9] hover:bg-[#EDF5FF]"
+                          >
+                            <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                            Admin Console
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setUserMenuOpen(false);
+                            openAccount('orders');
+                          }}
+                          className="flex min-h-[40px] w-full items-center gap-2.5 rounded-xl px-3 text-[13.5px] font-medium text-[#062758] hover:bg-[#EEF3FA]"
+                        >
+                          <Package className="h-4 w-4 text-[#52698A]" aria-hidden="true" />
+                          My Orders
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setUserMenuOpen(false);
+                            openWishlist();
+                          }}
+                          className="flex min-h-[40px] w-full items-center gap-2.5 rounded-xl px-3 text-[13.5px] font-medium text-[#062758] hover:bg-[#EEF3FA]"
+                        >
+                          <Heart className="h-4 w-4 text-[#52698A]" aria-hidden="true" />
+                          Wishlist ({wishlistIds.length})
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setUserMenuOpen(false);
+                            openAccount('profile');
+                          }}
+                          className="flex min-h-[40px] w-full items-center gap-2.5 rounded-xl px-3 text-[13.5px] font-medium text-[#062758] hover:bg-[#EEF3FA]"
+                        >
+                          <User className="h-4 w-4 text-[#52698A]" aria-hidden="true" />
+                          Profile &amp; Addresses
+                        </button>
+                      </div>
+
+                      <div className="border-t border-[#EEF3FA] pt-1">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setUserMenuOpen(false);
+                            logout();
+                          }}
+                          className="flex min-h-[40px] w-full items-center gap-2.5 rounded-xl px-3 text-[13.5px] font-medium text-[#B91C1C] hover:bg-rose-50"
+                        >
+                          <LogOut className="h-4 w-4" aria-hidden="true" />
+                          Sign Out
+                        </button>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => openAuth('login')}
+                className="hidden h-11 items-center gap-1.5 rounded-full border border-[#D5E0EE] bg-[#F7F9FC] px-4 text-[13.5px] font-semibold text-[#062758] transition-colors hover:border-[#0367D9] hover:text-[#0367D9] sm:inline-flex"
+              >
+                <User className="h-4 w-4" aria-hidden="true" />
+                <span>Sign in</span>
+              </button>
+            )}
 
             <button
               type="button"
               onClick={openCart}
               aria-label={`Open shopping cart, ${itemCount} items`}
-              className="relative flex h-11 items-center gap-2 rounded-full bg-[#062758] px-4 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#0367D9]"
+              className="relative flex h-11 items-center gap-2 rounded-full bg-[#062758] px-3.5 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#0367D9] sm:px-4"
             >
               <ShoppingBag className="h-4 w-4" aria-hidden="true" />
               <span className="hidden sm:inline">Cart</span>
@@ -305,6 +479,60 @@ export function Header({ onSelectProduct }: HeaderProps) {
                   {link.label}
                 </a>
               ))}
+
+              <div className="mt-2 border-t border-[#E4ECF6] pt-2">
+                {currentUser ? (
+                  <>
+                    {currentUser.role === 'admin' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileOpen(false);
+                          openAdmin();
+                        }}
+                        className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-4 text-[15px] font-semibold text-[#0367D9] hover:bg-[#EDF5FF]"
+                      >
+                        <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                        Admin Console
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileOpen(false);
+                        openAccount('orders');
+                      }}
+                      className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-4 text-[15px] font-semibold text-[#062758] hover:bg-[#EEF3FA]"
+                    >
+                      <Package className="h-4 w-4" aria-hidden="true" />
+                      My Account &amp; Orders ({currentUser.name.split(' ')[0]})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileOpen(false);
+                        logout();
+                      }}
+                      className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-4 text-[15px] font-semibold text-[#B91C1C] hover:bg-rose-50"
+                    >
+                      <LogOut className="h-4 w-4" aria-hidden="true" />
+                      Sign Out
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileOpen(false);
+                      openAuth('login');
+                    }}
+                    className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[#062758] px-4 text-[14.5px] font-semibold text-white"
+                  >
+                    <User className="h-4 w-4" aria-hidden="true" />
+                    Sign in / Create Account
+                  </button>
+                )}
+              </div>
             </div>
           </motion.nav>
         )}
