@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Check, Clock, Heart, Layers, Ruler, Scale, ShoppingBag, Star, X } from 'lucide-react';
-import { formatINR, type Product } from '../data/catalog';
+import { formatINR, type Product } from './data/catalog';
 import { useCart } from './CartContext';
 import { useStore } from './StoreContext';
 
@@ -154,9 +154,8 @@ export function ProductModal({ product, onClose }: ProductModalProps) {
                         onClick={() => setSwatchId(sw.id)}
                         aria-label={`Select ${sw.name}`}
                         aria-pressed={active}
-                        className={`h-8 w-8 rounded-full transition-transform hover:scale-110 ${
-                          active ? 'ring-2 ring-[#0367D9] ring-offset-2' : ''
-                        }`}
+                        className={`h-8 w-8 rounded-full transition-transform hover:scale-110 ${active ? 'ring-2 ring-[#0367D9] ring-offset-2' : ''
+                          }`}
                         style={{
                           backgroundColor: sw.hex,
                           border: sw.ring ? `1.5px solid ${sw.ring}` : '1.5px solid rgba(1,27,66,0.16)',
@@ -259,11 +258,10 @@ export function ProductModal({ product, onClose }: ProductModalProps) {
                       : `Save ${product.name} to wishlist`
                   }
                   aria-pressed={isWishlisted(product.id)}
-                  className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full border transition-colors ${
-                    isWishlisted(product.id)
+                  className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full border transition-colors ${isWishlisted(product.id)
                       ? 'border-rose-300 bg-rose-50 text-rose-600'
                       : 'border-[#CBD8EA] bg-white text-[#062758] hover:border-rose-300 hover:text-rose-600'
-                  }`}
+                    }`}
                 >
                   <Heart
                     className={`h-5 w-5 ${isWishlisted(product.id) ? 'fill-current' : ''}`}

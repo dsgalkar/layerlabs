@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE } from '../data/catalog';
+import { FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE } from './data/catalog';
 import { evaluatePromoCode } from '../utils/store';
 import { useStore } from './StoreContext';
 

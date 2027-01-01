@@ -25,6 +25,27 @@ npm run typecheck
 npm run build
 ```
 
+## AWS Amplify Gen 3 + Free Outsourced Stack (1,000 Users/Day)
+
+See **[docs/AMPLIFY_GEN3_FREE_GUIDE.md](docs/AMPLIFY_GEN3_FREE_GUIDE.md)** for the complete step-by-step free deployment guide using:
+- **AWS Amplify Gen 3** (`amplify.jsonc`, `migrations/20270101091000_init_layerlabs.sql`, `migrations/20270101091001_seed_catalog.sql`, `src/utils/amplifyBackend.ts`) for Hosting, WAF, managed PostgreSQL with RLS, and Auth.
+- **Cloudflare R2 + Pages Functions** (`functions/api/*` with `ALLOWED_ORIGINS` CORS middleware) for uploads, payments (dummy/trial Razorpay API ready), webhooks, Upstash Redis rate limiting, and Resend emails.
+- **GitHub Actions** for CI and scheduled jobs.
+
+## \$0/Month Production Stack (Cloudflare Pages + Supabase + R2 + Trial Pay)
+
+This repo is now wired for the free commercial-compliant stack alongside the existing Vercel setup:
+
+- **Hosting & Edge API:** Cloudflare Pages + Pages Functions (`functions/api/*`, Web Crypto `crypto.subtle`, `public/_routes.json`, `public/_headers`, `public/_redirects`).
+- **Database & Auth:** Supabase Free (`supabase/schema.sql` with RLS + `supabase/seed.sql` + `src/utils/supabase.ts` + auto-hydrating `StoreContext.tsx`). Falls back seamlessly to `localStorage` until `VITE_SUPABASE_URL` & `VITE_SUPABASE_ANON_KEY` are set.
+- **File Storage:** `functions/api/upload-url.ts` generates AWS SigV4 presigned PUT URLs for **Cloudflare R2** (10 GB free, \$0 egress).
+- **Rate Limiting:** Upstash Redis REST limiter inside `functions/api/_crypto.ts` (fails open if unconfigured).
+- **Emails:** Resend REST API inside `functions/api/send-email.ts`.
+- **Payments (Dummy/Trial Mode Ready):** When `RAZORPAY_MODE=trial` or Razorpay keys are blank, `functions/api/create-order.ts` returns a signed trial order (`order_trial_...`) and `functions/api/verify-payment.ts` verifies it via Web Crypto HMAC-SHA256. Switch to real `rzp_test_` / `rzp_live_` keys anytime via env vars.
+- **CI & Keep-Alive:** `.github/workflows/ci.yml` (tests + triple typecheck + build) and `.github/workflows/supabase-keepalive.yml` (cron every 3 days to prevent Supabase Free 7-day auto-pause).
+
+See `.env.example` for every environment variable.
+
 ## Deploy to Vercel
 
 This project is configured for Vercel via `vercel.json` (Vite build, TypeScript check, SPA rewrite fallback, security headers, and static asset caching).

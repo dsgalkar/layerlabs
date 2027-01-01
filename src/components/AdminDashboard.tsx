@@ -26,7 +26,7 @@ import {
   formatINR,
   type CategoryId,
   type Product,
-} from '../data/catalog';
+} from './data/catalog';
 import {
   isSafeImageUrl,
   ORDER_STATUSES,
@@ -362,11 +362,10 @@ export function AdminDashboard() {
                     key={item.id}
                     type="button"
                     onClick={() => setTab(item.id)}
-                    className={`flex min-h-[44px] w-full items-center justify-between rounded-xl px-3.5 text-[14px] font-semibold transition-colors ${
-                      active
+                    className={`flex min-h-[44px] w-full items-center justify-between rounded-xl px-3.5 text-[14px] font-semibold transition-colors ${active
                         ? 'bg-[#0367D9] text-white'
                         : 'text-sky-100/80 hover:bg-white/8 hover:text-white'
-                    }`}
+                      }`}
                   >
                     <span className="flex items-center gap-2.5">
                       <Icon className="h-4 w-4" aria-hidden="true" />
@@ -374,9 +373,8 @@ export function AdminDashboard() {
                     </span>
                     {typeof item.count === 'number' && (
                       <span
-                        className={`font-mono-spec rounded-full px-2 py-0.5 text-[11px] ${
-                          active ? 'bg-white/20 text-white' : 'bg-white/10 text-sky-200'
-                        }`}
+                        className={`font-mono-spec rounded-full px-2 py-0.5 text-[11px] ${active ? 'bg-white/20 text-white' : 'bg-white/10 text-sky-200'
+                          }`}
                       >
                         {item.count}
                       </span>
@@ -494,9 +492,8 @@ export function AdminDashboard() {
                     key={item.id}
                     type="button"
                     onClick={() => setTab(item.id)}
-                    className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold ${
-                      active ? 'bg-[#062758] text-white' : 'bg-[#EEF3FA] text-[#062758]'
-                    }`}
+                    className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold ${active ? 'bg-[#062758] text-white' : 'bg-[#EEF3FA] text-[#062758]'
+                      }`}
                   >
                     <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                     {item.label}
@@ -564,13 +561,12 @@ export function AdminDashboard() {
                               </div>
                               <div className="mt-1 h-2 overflow-hidden rounded-full bg-[#EEF3FA]">
                                 <div
-                                  className={`h-full rounded-full ${
-                                    st === 'Cancelled'
+                                  className={`h-full rounded-full ${st === 'Cancelled'
                                       ? 'bg-[#B91C1C]'
                                       : st === 'Delivered'
-                                      ? 'bg-[#0D7A5F]'
-                                      : 'bg-[#0367D9]'
-                                  }`}
+                                        ? 'bg-[#0D7A5F]'
+                                        : 'bg-[#0367D9]'
+                                    }`}
                                   style={{ width: `${pct}%` }}
                                 />
                               </div>
@@ -709,11 +705,10 @@ export function AdminDashboard() {
                               <button
                                 type="button"
                                 onClick={() => toggleProductStock(product.id)}
-                                className={`rounded-full px-3 py-1 text-[11.5px] font-semibold transition-colors ${
-                                  product.inStock
+                                className={`rounded-full px-3 py-1 text-[11.5px] font-semibold transition-colors ${product.inStock
                                     ? 'bg-emerald-50 text-[#0D7A5F] hover:bg-emerald-100'
                                     : 'bg-rose-50 text-[#B91C1C] hover:bg-rose-100'
-                                }`}
+                                  }`}
                               >
                                 {product.inStock ? 'In Stock' : 'Out of Stock'}
                               </button>
@@ -983,11 +978,10 @@ export function AdminDashboard() {
                             </td>
                             <td className="px-4 py-3">
                               <span
-                                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${
-                                  u.role === 'admin'
+                                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${u.role === 'admin'
                                     ? 'bg-[#0367D9] text-white'
                                     : 'bg-[#EEF3FA] text-[#062758]'
-                                }`}
+                                  }`}
                               >
                                 {u.role}
                               </span>
@@ -1114,11 +1108,10 @@ export function AdminDashboard() {
                           <button
                             type="button"
                             onClick={() => togglePromoCode(p.code)}
-                            className={`rounded-full px-3 py-1.5 text-[12px] font-semibold ${
-                              p.active
+                            className={`rounded-full px-3 py-1.5 text-[12px] font-semibold ${p.active
                                 ? 'bg-emerald-50 text-[#0D7A5F]'
                                 : 'bg-[#EEF3FA] text-[#52698A]'
-                            }`}
+                              }`}
                           >
                             {p.active ? 'Active' : 'Paused'}
                           </button>
@@ -1320,9 +1313,8 @@ export function AdminDashboard() {
                                 type="button"
                                 onClick={() => setDraft({ ...draft, image: preset.src })}
                                 title={preset.label}
-                                className={`overflow-hidden rounded-xl border-2 transition-transform hover:scale-105 ${
-                                  selected ? 'border-[#0367D9]' : 'border-transparent'
-                                }`}
+                                className={`overflow-hidden rounded-xl border-2 transition-transform hover:scale-105 ${selected ? 'border-[#0367D9]' : 'border-transparent'
+                                  }`}
                               >
                                 <img
                                   src={preset.src}
@@ -1342,7 +1334,7 @@ export function AdminDashboard() {
                           value={draft.image.startsWith('data:') ? '(Uploaded image data)' : draft.image}
                           readOnly={draft.image.startsWith('data:')}
                           onChange={(e) => setDraft({ ...draft, image: e.target.value })}
-                          placeholder="/images/prod-spiral-lamp.jpg or https://…"
+                          placeholder="/images/prod-spiral-lamp.webp or https://…"
                           className="font-mono-spec mt-3 w-full rounded-xl border border-[#CBD8EA] bg-white px-3 py-2 text-[12.5px]"
                         />
                       </div>
@@ -1437,11 +1429,10 @@ export function AdminDashboard() {
                                 key={sw.id}
                                 type="button"
                                 onClick={() => toggleDraftSwatch(sw.id)}
-                                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[12px] font-semibold transition-colors ${
-                                  selected
+                                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[12px] font-semibold transition-colors ${selected
                                     ? 'border-[#0367D9] bg-[#EDF5FF] text-[#0367D9]'
                                     : 'border-[#DCE5F2] bg-white text-[#4C6485]'
-                                }`}
+                                  }`}
                               >
                                 <span
                                   className="h-3.5 w-3.5 rounded-full border border-slate-300"

@@ -7,7 +7,7 @@
  * auth provider (e.g., Supabase, Firebase Auth, or server-side sessions with bcrypt/argon2)
  * and a verified payment gateway (e.g., Razorpay / Stripe).
  */
-import type { CategoryId, ColorSwatch, Product } from '../data/catalog.ts';
+import type { CategoryId, ColorSwatch, Product } from '../components/data/catalog.ts';
 
 export type UserRole = 'admin' | 'customer';
 
@@ -138,14 +138,14 @@ export const DEFAULT_PROMOS: PromoCodeRecord[] = [
 ];
 
 export const STUDIO_IMAGE_PRESETS: { label: string; src: string }[] = [
-  { label: 'Spiral Table Lamp', src: '/images/prod-spiral-lamp.jpg' },
-  { label: 'Fluted Planter Duo', src: '/images/prod-ribbed-planter.jpg' },
-  { label: 'Desk Organizer', src: '/images/prod-desk-organizer.jpg' },
-  { label: 'Geometric Vase', src: '/images/prod-geometric-vase.jpg' },
-  { label: 'Headphone Stand', src: '/images/prod-headphone-stand.jpg' },
-  { label: 'Lithophane Moon Lamp', src: '/images/prod-lithophane-lamp.jpg' },
-  { label: 'Ripple Wall Clock', src: '/images/prod-wall-clock.jpg' },
-  { label: 'Acoustic Phone Dock', src: '/images/prod-phone-dock.jpg' },
+  { label: 'Spiral Table Lamp', src: '/images/prod-spiral-lamp.webp' },
+  { label: 'Fluted Planter Duo', src: '/images/prod-ribbed-planter.webp' },
+  { label: 'Desk Organizer', src: '/images/prod-desk-organizer.webp' },
+  { label: 'Geometric Vase', src: '/images/prod-geometric-vase.webp' },
+  { label: 'Headphone Stand', src: '/images/prod-headphone-stand.webp' },
+  { label: 'Lithophane Moon Lamp', src: '/images/prod-lithophane-lamp.webp' },
+  { label: 'Ripple Wall Clock', src: '/images/prod-wall-clock.webp' },
+  { label: 'Acoustic Phone Dock', src: '/images/prod-phone-dock.webp' },
 ];
 
 export const DEMO_ADMIN_CREDENTIALS = {
@@ -426,7 +426,7 @@ export function createSeedOrders(products: Product[]): OrderRecord[] {
           name: lamp?.name ?? 'Helix Wave Table Lamp',
           price: lamp?.price ?? 1699,
           quantity: 1,
-          image: lamp?.image ?? '/images/prod-spiral-lamp.jpg',
+          image: lamp?.image ?? '/images/prod-spiral-lamp.webp',
           swatchName: 'Pearl White + Navy',
           swatchHex: '#F1F5F9',
         },
@@ -435,7 +435,7 @@ export function createSeedOrders(products: Product[]): OrderRecord[] {
           name: caddy?.name ?? 'Modulo Studio Desk Caddy',
           price: caddy?.price ?? 899,
           quantity: 1,
-          image: caddy?.image ?? '/images/prod-desk-organizer.jpg',
+          image: caddy?.image ?? '/images/prod-desk-organizer.webp',
           swatchName: 'Precision Navy',
           swatchHex: '#062758',
           customText: 'Aarav’s Desk',
@@ -468,7 +468,7 @@ export function createSeedOrders(products: Product[]): OrderRecord[] {
           name: vase?.name ?? 'Twist Lattice Architectural Vase',
           price: vase?.price ?? 1299,
           quantity: 2,
-          image: vase?.image ?? '/images/prod-geometric-vase.jpg',
+          image: vase?.image ?? '/images/prod-geometric-vase.webp',
           swatchName: 'Cobalt & Pearl',
           swatchHex: '#0367D9',
         },

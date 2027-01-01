@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowRight } from 'lucide-react';
-import { MATERIALS } from '../data/catalog';
+import { MATERIALS } from './data/catalog';
 
 const METRICS = [
   { key: 'strength', label: 'Impact Strength' },
@@ -40,11 +40,10 @@ export function MaterialsSection() {
                   role="tab"
                   aria-selected={isSelected}
                   onClick={() => setSelectedId(mat.id)}
-                  className={`flex items-center justify-between rounded-2xl border px-5 py-4 text-left transition-colors ${
-                    isSelected
+                  className={`flex items-center justify-between rounded-2xl border px-5 py-4 text-left transition-colors ${isSelected
                       ? 'border-[#0367D9] bg-[#EEF5FF] text-[#011B42]'
                       : 'border-[#DCE5F2] bg-[#F8FAFD] text-[#334A6B] hover:border-[#A9C0DE] hover:bg-white'
-                  }`}
+                    }`}
                 >
                   <div>
                     <p className="text-[16px] font-bold text-[#011B42]">{mat.name}</p>

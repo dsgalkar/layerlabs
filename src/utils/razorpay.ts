@@ -1,9 +1,25 @@
 import type { PaymentMethod, PaymentStatus } from './store';
+import { apiUrl } from './amplifyBackend';
+
+export interface RazorpayTrialOrderPayload {
+  orderId: string;
+  paymentId: string;
+  signature: string;
+}
+
+export interface RazorpayCheckoutItemInput {
+  id: string;
+  quantity: number;
+  price?: number;
+  isCustomPrint?: boolean;
+}
 
 export interface RazorpayCheckoutParams {
   amountInr: number;
   receipt: string;
   preferredMethod: Exclude<PaymentMethod, 'cod'>;
+  items?: RazorpayCheckoutItemInput[];
+  promoCode?: string;
   name: string;
   email: string;
   phone: string;
@@ -12,6 +28,7 @@ export interface RazorpayCheckoutParams {
     orderId: string;
     paymentStatus: PaymentStatus;
   }) => void;
+  onTrialMode?: (payload: RazorpayTrialOrderPayload) => void;
   onError: (message: string, options?: { suggestDemoFallback?: boolean }) => void;
   onBusyChange?: (busy: boolean, label?: string) => void;
 }
@@ -55,36 +72,57 @@ function normalizePhone(raw: string): string {
   return raw.trim();
 }
 
-export async function startRazorpayCheckout(params: RazorpayCheckoutParams): Promise<void> {
-  const { onBusyChange, onError, onVerified } = params;
+export async function verifyPaymentWithServer(payload: {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+}): Promise<{ verified: boolean; paymentId?: string; orderId?: string; mode?: string; error?: string }> {
+  const verifyRes = await fetch(apiUrl('/api/verify-payment'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return (await verifyRes.json()) as {
+    verified: boolean;
+    paymentId?: string;
+    orderId?: string;
+    mode?: string;
+    error?: string;
+  };
+}
 
-  onBusyChange?.(true, 'Creating secure Razorpay order…');
+export async function startRazorpayCheckout(params: RazorpayCheckoutParams): Promise<void> {
+  const { onBusyChange, onError, onVerified, onTrialMode } = params;
+
+  onBusyChange?.(true, 'Creating secure order…');
 
   let orderRes: Response;
   try {
-    orderRes = await fetch('/api/create-order', {
+    orderRes = await fetch(apiUrl('/api/create-order'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         amountInr: params.amountInr,
         receipt: params.receipt,
+        items: params.items,
+        promoCode: params.promoCode,
       }),
     });
   } catch {
     onBusyChange?.(false);
     onError(
-      'Could not reach /api/create-order. Run "vercel dev" locally or deploy to Vercel to use Razorpay Test Mode.',
+      'Could not reach /api/create-order. Opening trial mode is available below.',
       { suggestDemoFallback: true }
     );
     return;
   }
 
-  // Handle plain `vite dev` returning HTML 404 or non-JSON for /api/*
+  // Plain `vite dev` returns HTML 404 for /api/* — gracefully suggest built-in trial simulator
   const contentType = orderRes.headers.get('content-type') ?? '';
   if (!contentType.includes('application/json')) {
     onBusyChange?.(false);
     onError(
-      'The /api/create-order endpoint is not running in plain "npm run dev". Use "vercel dev" (or Vercel Preview) for Razorpay Test Mode, or switch to the Demo Simulator below.',
+      'No backend API running on this dev server. Use "vercel dev" / Cloudflare Pages for /api/*, or click below to complete checkout with the built-in Trial Gateway.',
       { suggestDemoFallback: true }
     );
     return;
@@ -95,16 +133,30 @@ export async function startRazorpayCheckout(params: RazorpayCheckoutParams): Pro
     amount?: number;
     currency?: string;
     keyId?: string;
+    mode?: 'trial' | 'test' | 'live';
+    trialPayment?: RazorpayTrialOrderPayload;
     error?: string;
   };
 
   if (!orderRes.ok || !orderData.orderId || !orderData.amount) {
     onBusyChange?.(false);
-    const missingEnv = orderRes.status === 503;
     onError(
-      orderData.error || 'Could not create Razorpay order.',
-      { suggestDemoFallback: missingEnv }
+      orderData.error || 'Could not create payment order.',
+      { suggestDemoFallback: orderRes.status === 503 }
     );
+    return;
+  }
+
+  // Built-in dummy / trial API mode returned by Cloudflare Pages Functions
+  if (orderData.mode === 'trial' && orderData.trialPayment) {
+    onBusyChange?.(false);
+    if (onTrialMode) {
+      onTrialMode(orderData.trialPayment);
+      return;
+    }
+    onError('Trial payment gateway is enabled. Use the Demo Payment Simulator below.', {
+      suggestDemoFallback: true,
+    });
     return;
   }
 
@@ -112,7 +164,7 @@ export async function startRazorpayCheckout(params: RazorpayCheckoutParams): Pro
   if (!key) {
     onBusyChange?.(false);
     onError(
-      'Missing Razorpay Key ID. Add RAZORPAY_KEY_ID and VITE_RAZORPAY_KEY_ID to .env.local.',
+      'Missing Razorpay Key ID. Add RAZORPAY_KEY_ID or use trial mode.',
       { suggestDemoFallback: true }
     );
     return;
@@ -154,19 +206,9 @@ export async function startRazorpayCheckout(params: RazorpayCheckoutParams): Pro
     handler: async (response) => {
       onBusyChange?.(true, 'Verifying payment signature…');
       try {
-        const verifyRes = await fetch('/api/verify-payment', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(response),
-        });
-        const verifyData = (await verifyRes.json()) as {
-          verified?: boolean;
-          paymentId?: string;
-          orderId?: string;
-          error?: string;
-        };
+        const verifyData = await verifyPaymentWithServer(response);
         onBusyChange?.(false);
-        if (verifyRes.ok && verifyData.verified && verifyData.paymentId) {
+        if (verifyData.verified && verifyData.paymentId) {
           onVerified({
             paymentId: verifyData.paymentId,
             orderId: verifyData.orderId || response.razorpay_order_id,

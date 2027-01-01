@@ -38,7 +38,7 @@ export function Hero() {
         aria-hidden="true"
       >
         <img
-          src="/images/hero-showcase.jpg"
+          src="/images/hero-showcase.webp"
           alt=""
           width={1600}
           height={900}

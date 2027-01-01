@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { PRODUCTS, type Product } from '../data/catalog';
+import { PRODUCTS, type Product } from './data/catalog';
 import {
   createSeedOrders,
   createSeedUsers,
@@ -23,6 +23,22 @@ import {
   type UserAccount,
 } from '../utils/store';
 import { EMAIL_REGEX, isValidIndianPhone } from '../utils/pricing';
+import { isSupabaseConfigured, supabase } from '../utils/supabase';
+import { getAmplifyBackend, isAmplifyBackendConfigured } from '../utils/amplifyBackend';
+import {
+  mapDbAddress,
+  mapDbOrder,
+  mapDbProductToProduct,
+  mapDbProfileToUser,
+  mapDbPromo,
+  mapOrderToDbRow,
+  mapProductToDbRow,
+  type DbAddressRow,
+  type DbOrderRow,
+  type DbProductRow,
+  type DbProfileRow,
+  type DbPromoRow,
+} from '../utils/supabaseApi';
 
 export type AccountTab = 'orders' | 'wishlist' | 'addresses' | 'profile';
 export type AuthTab = 'login' | 'register';
@@ -38,6 +54,7 @@ interface ActionResult {
 }
 
 interface StoreContextValue {
+  backendMode: 'amplify-gen3' | 'supabase' | 'local';
   // Catalog
   products: Product[];
   addProduct: (draft: ProductDraft) => ActionResult & { product?: Product };
@@ -214,6 +231,90 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, [sessionUserId]);
 
+  // Hydrate live catalog & promos from AWS Amplify Gen 3 Data API when configured
+  useEffect(() => {
+    const amplify = getAmplifyBackend();
+    if (!amplify) return;
+    let active = true;
+
+    const hydrateAmplify = async () => {
+      try {
+        const [prodRes, promoRes] = await Promise.all([
+          amplify.from('products').select('*').order('created_at', { ascending: false }),
+          amplify.from('promo_codes').select('*'),
+        ]);
+        if (!active) return;
+        if (Array.isArray(prodRes.data) && prodRes.data.length > 0) {
+          setProducts((prodRes.data as DbProductRow[]).map(mapDbProductToProduct));
+        }
+        if (Array.isArray(promoRes.data) && promoRes.data.length > 0) {
+          setPromoCodes((promoRes.data as DbPromoRow[]).map(mapDbPromo));
+        }
+      } catch {
+        // Keep local fallback cleanly when offline or before migrations run
+      }
+    };
+
+    void hydrateAmplify();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Hydrate live catalog, promos, and orders from Supabase when env keys are configured
+  useEffect(() => {
+    if (isAmplifyBackendConfigured) return;
+    const client = supabase;
+    if (!client) return;
+    let active = true;
+
+    const hydrate = async () => {
+      try {
+        const [prodRes, promoRes] = await Promise.all([
+          client.from('products').select('*').order('created_at', { ascending: false }),
+          client.from('promo_codes').select('*'),
+        ]);
+        if (!active) return;
+        if (prodRes.data && prodRes.data.length > 0) {
+          setProducts((prodRes.data as DbProductRow[]).map(mapDbProductToProduct));
+        }
+        if (promoRes.data && promoRes.data.length > 0) {
+          setPromoCodes((promoRes.data as DbPromoRow[]).map(mapDbPromo));
+        }
+
+        const { data: sessionData } = await client.auth.getSession();
+        const authUser = sessionData?.session?.user;
+        if (authUser && active) {
+          const [profRes, addrRes, wishRes, ordRes] = await Promise.all([
+            client.from('profiles').select('*').eq('id', authUser.id).maybeSingle(),
+            client.from('addresses').select('*').eq('user_id', authUser.id),
+            client.from('wishlist_items').select('product_id').eq('user_id', authUser.id),
+            client.from('orders').select('*').order('created_at', { ascending: false }),
+          ]);
+          if (profRes.data && active) {
+            const mapped = mapDbProfileToUser(
+              profRes.data as DbProfileRow,
+              (wishRes.data ?? []).map((w: { product_id: string }) => w.product_id),
+              ((addrRes.data ?? []) as DbAddressRow[]).map(mapDbAddress)
+            );
+            setUsers((prev) => [mapped, ...prev.filter((u) => u.id !== mapped.id)]);
+            setSessionUserId(mapped.id);
+          }
+          if (ordRes.data && active) {
+            setOrders((ordRes.data as DbOrderRow[]).map(mapDbOrder));
+          }
+        }
+      } catch {
+        // Keep local fallback gracefully if network/RLS blocks
+      }
+    };
+
+    void hydrate();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const currentUser = useMemo(
     () => users.find((u) => u.id === sessionUserId) ?? null,
     [users, sessionUserId]
@@ -276,6 +377,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       };
 
       setProducts((prev) => [product, ...prev]);
+      if (supabase) {
+        void supabase.from('products').upsert(mapProductToDbRow(product));
+      }
       notify(`Added “${product.name}” to catalog`);
       return { ok: true, product };
     },
@@ -290,31 +394,31 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         prev.map((p) =>
           p.id === id
             ? {
-                ...p,
-                name: draft.name.trim(),
-                category: draft.category,
-                categoryLabel: draft.categoryLabel,
-                price: Math.round(draft.price),
-                compareAtPrice:
-                  draft.compareAtPrice && draft.compareAtPrice > draft.price
-                    ? Math.round(draft.compareAtPrice)
-                    : undefined,
-                image: draft.image.trim(),
-                alt: draft.alt?.trim() || `${draft.name.trim()} — LayerLabs 3D printed article`,
-                tagline: draft.tagline.trim(),
-                description: draft.description.trim() || draft.tagline.trim(),
-                badge: draft.badge?.trim() || undefined,
-                material: draft.material.trim() || p.material,
-                layerHeight: draft.layerHeight.trim() || p.layerHeight,
-                dimensions: draft.dimensions.trim() || p.dimensions,
-                weightGrams: Math.max(10, Math.round(draft.weightGrams || p.weightGrams)),
-                printHours: Math.max(1, Math.round(draft.printHours || p.printHours)),
-                leadTimeDays: draft.leadTimeDays.trim() || p.leadTimeDays,
-                inStock: draft.inStock,
-                customizableText: Boolean(draft.customizableText),
-                swatches: draft.swatches,
-                features: draft.features.filter((f) => f.trim().length > 0),
-              }
+              ...p,
+              name: draft.name.trim(),
+              category: draft.category,
+              categoryLabel: draft.categoryLabel,
+              price: Math.round(draft.price),
+              compareAtPrice:
+                draft.compareAtPrice && draft.compareAtPrice > draft.price
+                  ? Math.round(draft.compareAtPrice)
+                  : undefined,
+              image: draft.image.trim(),
+              alt: draft.alt?.trim() || `${draft.name.trim()} — LayerLabs 3D printed article`,
+              tagline: draft.tagline.trim(),
+              description: draft.description.trim() || draft.tagline.trim(),
+              badge: draft.badge?.trim() || undefined,
+              material: draft.material.trim() || p.material,
+              layerHeight: draft.layerHeight.trim() || p.layerHeight,
+              dimensions: draft.dimensions.trim() || p.dimensions,
+              weightGrams: Math.max(10, Math.round(draft.weightGrams || p.weightGrams)),
+              printHours: Math.max(1, Math.round(draft.printHours || p.printHours)),
+              leadTimeDays: draft.leadTimeDays.trim() || p.leadTimeDays,
+              inStock: draft.inStock,
+              customizableText: Boolean(draft.customizableText),
+              swatches: draft.swatches,
+              features: draft.features.filter((f) => f.trim().length > 0),
+            }
             : p
         )
       );
@@ -581,6 +685,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         updatedAt: now,
       };
       setOrders((prev) => [record, ...prev]);
+      if (supabase) {
+        void supabase.from('orders').insert(mapOrderToDbRow(record));
+      }
       return record;
     },
     [currentUser]
@@ -700,6 +807,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<StoreContextValue>(
     () => ({
+      backendMode: isAmplifyBackendConfigured
+        ? 'amplify-gen3'
+        : isSupabaseConfigured
+          ? 'supabase'
+          : 'local',
       products,
       addProduct,
       updateProduct,

@@ -6,7 +6,7 @@ import {
   formatINR,
   type CategoryId,
   type Product,
-} from '../data/catalog';
+} from './data/catalog';
 import { useCart } from './CartContext';
 import { useStore } from './StoreContext';
 
@@ -103,11 +103,10 @@ export function ShopSection({ onSelectProduct }: ShopSectionProps) {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setActiveCategory(cat.id)}
-                className={`relative inline-flex min-h-[42px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold transition-colors ${
-                  active
+                className={`relative inline-flex min-h-[42px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold transition-colors ${active
                     ? 'text-white'
                     : 'border border-[#D5E0EE] bg-white text-[#062758] hover:border-[#0367D9] hover:text-[#0367D9]'
-                }`}
+                  }`}
               >
                 {active && (
                   <motion.span
@@ -119,9 +118,8 @@ export function ShopSection({ onSelectProduct }: ShopSectionProps) {
                 )}
                 <span className="relative z-10">{cat.label}</span>
                 <span
-                  className={`font-mono-spec relative z-10 text-[11.5px] ${
-                    active ? 'text-sky-200' : 'text-[#52698A]'
-                  }`}
+                  className={`font-mono-spec relative z-10 text-[11.5px] ${active ? 'text-sky-200' : 'text-[#52698A]'
+                    }`}
                 >
                   {count}
                 </span>
@@ -192,11 +190,10 @@ export function ShopSection({ onSelectProduct }: ShopSectionProps) {
                             : `Add ${product.name} to wishlist`
                         }
                         aria-pressed={isWishlisted(product.id)}
-                        className={`flex h-9 w-9 items-center justify-center rounded-full shadow-sm backdrop-blur-sm transition-colors ${
-                          isWishlisted(product.id)
+                        className={`flex h-9 w-9 items-center justify-center rounded-full shadow-sm backdrop-blur-sm transition-colors ${isWishlisted(product.id)
                             ? 'bg-rose-500 text-white hover:bg-rose-600'
                             : 'bg-white/92 text-[#062758] hover:bg-white hover:text-rose-600'
-                        }`}
+                          }`}
                       >
                         <Heart
                           className={`h-4 w-4 ${isWishlisted(product.id) ? 'fill-current' : ''}`}
@@ -255,9 +252,8 @@ export function ShopSection({ onSelectProduct }: ShopSectionProps) {
                               aria-label={`${sw.name} finish`}
                               aria-pressed={selected}
                               title={sw.name}
-                              className={`h-5 w-5 rounded-full transition-transform hover:scale-110 ${
-                                selected ? 'ring-2 ring-[#0367D9] ring-offset-1' : ''
-                              }`}
+                              className={`h-5 w-5 rounded-full transition-transform hover:scale-110 ${selected ? 'ring-2 ring-[#0367D9] ring-offset-1' : ''
+                                }`}
                               style={{
                                 backgroundColor: sw.hex,
                                 border: sw.ring

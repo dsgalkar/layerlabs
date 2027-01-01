@@ -1,0 +1,25 @@
+{
+  // AWS Amplify Gen 3 configuration for LayerLabs
+  // Docs: https://docs.amplify.aws / aws amplifygen3 CLI
+  "name": "layerlabs",
+  "deploy": {
+    "install": "npm ci",
+    "build": "npm run typecheck && npm run build",
+    "output_directory": "dist"
+  },
+  // SPA fallback: serves /index.html only for paths with no extension that don't match built files.
+  // Never use a "/*" route — it intercepts /assets/*.js and serves blank pages.
+  "spa_fallback": "/index.html",
+  "backend": {
+    "auth": {
+      "appName": "LayerLabs",
+      "emailAndPassword": { "enabled": true }
+      // Amplify automatically trusts its own preview/production/custom-domain origins.
+      // Add only external dev/hosting origins here if needed, e.g. ["http://localhost:5173"]
+    }
+  },
+  "env": {
+    "preview": {},
+    "production": {}
+  }
+}

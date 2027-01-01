@@ -13,7 +13,7 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
-import { formatINR } from '../data/catalog';
+import { formatINR } from './data/catalog';
 import {
   formatCardNumber,
   formatExpiryInput,
@@ -187,8 +187,8 @@ export function DemoPaymentModal({
       method === 'upi'
         ? 'Waiting for demo UPI approval…'
         : method === 'card'
-        ? 'Verifying 3DS demo token…'
-        : `Authorizing via ${selectedBank} sandbox…`
+          ? 'Verifying 3DS demo token…'
+          : `Authorizing via ${selectedBank} sandbox…`
     );
 
     const t1 = window.setTimeout(() => {
@@ -356,11 +356,10 @@ export function DemoPaymentModal({
                             setMethod(opt.id);
                             setError('');
                           }}
-                          className={`flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-2xl border px-2 py-2 text-[12px] font-semibold transition-colors ${
-                            active
+                          className={`flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-2xl border px-2 py-2 text-[12px] font-semibold transition-colors ${active
                               ? 'border-[#0367D9] bg-[#EDF5FF] text-[#0367D9]'
                               : 'border-[#DCE5F2] bg-white text-[#334A6B] hover:border-[#B4C6DF]'
-                          }`}
+                            }`}
                         >
                           <Icon className="h-4 w-4" aria-hidden="true" />
                           <span>{opt.label}</span>
@@ -377,18 +376,16 @@ export function DemoPaymentModal({
                           <button
                             type="button"
                             onClick={() => setUpiMode('qr')}
-                            className={`min-h-[34px] rounded-full text-[12.5px] font-semibold ${
-                              upiMode === 'qr' ? 'bg-white text-[#011B42] shadow-sm' : 'text-[#52698A]'
-                            }`}
+                            className={`min-h-[34px] rounded-full text-[12.5px] font-semibold ${upiMode === 'qr' ? 'bg-white text-[#011B42] shadow-sm' : 'text-[#52698A]'
+                              }`}
                           >
                             Scan Demo QR
                           </button>
                           <button
                             type="button"
                             onClick={() => setUpiMode('id')}
-                            className={`min-h-[34px] rounded-full text-[12.5px] font-semibold ${
-                              upiMode === 'id' ? 'bg-white text-[#011B42] shadow-sm' : 'text-[#52698A]'
-                            }`}
+                            className={`min-h-[34px] rounded-full text-[12.5px] font-semibold ${upiMode === 'id' ? 'bg-white text-[#011B42] shadow-sm' : 'text-[#52698A]'
+                              }`}
                           >
                             Enter UPI ID
                           </button>
@@ -544,11 +541,10 @@ export function DemoPaymentModal({
                               key={bank}
                               type="button"
                               onClick={() => setSelectedBank(bank)}
-                              className={`flex min-h-[44px] items-center justify-center rounded-xl border px-3 text-center text-[12.5px] font-semibold transition-colors ${
-                                active
+                              className={`flex min-h-[44px] items-center justify-center rounded-xl border px-3 text-center text-[12.5px] font-semibold transition-colors ${active
                                   ? 'border-[#0367D9] bg-[#EDF5FF] text-[#0367D9]'
                                   : 'border-[#DCE5F2] bg-white text-[#334A6B] hover:border-[#B4C6DF]'
-                              }`}
+                                }`}
                             >
                               {bank}
                             </button>
@@ -565,22 +561,20 @@ export function DemoPaymentModal({
                       <button
                         type="button"
                         onClick={() => setSimulateOutcome('success')}
-                        className={`rounded-full px-3 py-1 text-[11.5px] font-semibold transition-colors ${
-                          simulateOutcome === 'success'
+                        className={`rounded-full px-3 py-1 text-[11.5px] font-semibold transition-colors ${simulateOutcome === 'success'
                             ? 'bg-[#0D7A5F] text-white'
                             : 'bg-white text-[#4C6485] border border-[#DCE5F2]'
-                        }`}
+                          }`}
                       >
                         Success
                       </button>
                       <button
                         type="button"
                         onClick={() => setSimulateOutcome('decline')}
-                        className={`rounded-full px-3 py-1 text-[11.5px] font-semibold transition-colors ${
-                          simulateOutcome === 'decline'
+                        className={`rounded-full px-3 py-1 text-[11.5px] font-semibold transition-colors ${simulateOutcome === 'decline'
                             ? 'bg-[#B91C1C] text-white'
                             : 'bg-white text-[#4C6485] border border-[#DCE5F2]'
-                        }`}
+                          }`}
                       >
                         Decline
                       </button>

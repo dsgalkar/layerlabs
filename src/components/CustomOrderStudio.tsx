@@ -19,7 +19,7 @@ import {
   LAYER_OPTIONS,
   MATERIALS,
   formatINR,
-} from '../data/catalog';
+} from './data/catalog';
 import { parseStlArrayBuffer, type ParsedStlMetrics } from '../utils/stlParser';
 import { calculateCustomQuote, EMAIL_REGEX, isValidIndianPhone } from '../utils/pricing';
 import type { PresetShape } from './PrintViewer3D';
@@ -167,7 +167,7 @@ export function CustomOrderStudio() {
     if (ext === 'stl') {
       try {
         const buffer = await file.arrayBuffer();
-        const metrics = parseStlArrayBuffer(buffer);
+        const metrics = await parseStlArrayBuffer(buffer);
         replaceParsedMetrics(metrics);
         notify(`Loaded ${file.name} — ${metrics.triangleCount.toLocaleString('en-IN')} triangles`);
       } catch (err) {
@@ -299,11 +299,10 @@ export function CustomOrderStudio() {
               role="tab"
               aria-selected={mode === 'upload'}
               onClick={() => setMode('upload')}
-              className={`inline-flex min-h-[42px] items-center gap-2 rounded-full px-5 text-[14px] font-semibold transition-colors ${
-                mode === 'upload'
+              className={`inline-flex min-h-[42px] items-center gap-2 rounded-full px-5 text-[14px] font-semibold transition-colors ${mode === 'upload'
                   ? 'bg-[#0367D9] text-white shadow-sm'
                   : 'text-sky-100/80 hover:text-white'
-              }`}
+                }`}
             >
               <Upload className="h-4 w-4" aria-hidden="true" />
               Upload 3D File
@@ -313,11 +312,10 @@ export function CustomOrderStudio() {
               role="tab"
               aria-selected={mode === 'design'}
               onClick={() => setMode('design')}
-              className={`inline-flex min-h-[42px] items-center gap-2 rounded-full px-5 text-[14px] font-semibold transition-colors ${
-                mode === 'design'
+              className={`inline-flex min-h-[42px] items-center gap-2 rounded-full px-5 text-[14px] font-semibold transition-colors ${mode === 'design'
                   ? 'bg-[#0367D9] text-white shadow-sm'
                   : 'text-sky-100/80 hover:text-white'
-              }`}
+                }`}
             >
               <Ruler className="h-4 w-4" aria-hidden="true" />
               Custom Article Brief
@@ -351,11 +349,10 @@ export function CustomOrderStudio() {
                     onClick={() => setShowLayerLines((v) => !v)}
                     aria-pressed={showLayerLines}
                     title="Toggle FDM layer lines"
-                    className={`inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-[11.5px] font-medium transition-colors ${
-                      showLayerLines
+                    className={`inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-[11.5px] font-medium transition-colors ${showLayerLines
                         ? 'bg-[#0367D9] text-white'
                         : 'bg-[#0C2B61] text-sky-200 hover:bg-[#14397A]'
-                    }`}
+                      }`}
                   >
                     <Layers className="h-3.5 w-3.5" aria-hidden="true" />
                     Layers
@@ -365,11 +362,10 @@ export function CustomOrderStudio() {
                     onClick={() => setWireframe((v) => !v)}
                     aria-pressed={wireframe}
                     title="Toggle mesh wireframe"
-                    className={`inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-[11.5px] font-medium transition-colors ${
-                      wireframe
+                    className={`inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-[11.5px] font-medium transition-colors ${wireframe
                         ? 'bg-[#0367D9] text-white'
                         : 'bg-[#0C2B61] text-sky-200 hover:bg-[#14397A]'
-                    }`}
+                      }`}
                   >
                     <Grid3x3 className="h-3.5 w-3.5" aria-hidden="true" />
                     Mesh
@@ -416,11 +412,10 @@ export function CustomOrderStudio() {
                       key={shape.id}
                       type="button"
                       onClick={() => handlePresetPick(shape.id)}
-                      className={`rounded-full px-3 py-1 text-[12px] font-semibold transition-colors ${
-                        !parsedMetrics && preset === shape.id
+                      className={`rounded-full px-3 py-1 text-[12px] font-semibold transition-colors ${!parsedMetrics && preset === shape.id
                           ? 'bg-white text-[#011B42]'
                           : 'bg-[#0C2B61] text-sky-100 hover:bg-[#14397A]'
-                      }`}
+                        }`}
                     >
                       {shape.label}
                     </button>
@@ -438,11 +433,10 @@ export function CustomOrderStudio() {
                 }}
                 onDragLeave={() => setDragActive(false)}
                 onDrop={onDrop}
-                className={`rounded-2xl border-2 border-dashed p-5 text-center transition-colors ${
-                  dragActive
+                className={`rounded-2xl border-2 border-dashed p-5 text-center transition-colors ${dragActive
                     ? 'border-[#3A9BFF] bg-[#0B2D66]'
                     : 'border-sky-300/30 bg-[#071D44] hover:border-sky-300/60'
-                }`}
+                  }`}
               >
                 <input
                   ref={fileInputRef}
@@ -594,11 +588,10 @@ export function CustomOrderStudio() {
                         key={mat.id}
                         type="button"
                         onClick={() => setMaterialId(mat.id)}
-                        className={`rounded-xl border px-3 py-2.5 text-left transition-colors ${
-                          active
+                        className={`rounded-xl border px-3 py-2.5 text-left transition-colors ${active
                             ? 'border-[#0367D9] bg-[#EDF5FF] text-[#011B42] ring-1 ring-[#0367D9]'
                             : 'border-[#D5E0EE] bg-white text-[#334A6B] hover:border-[#9EB7D8]'
-                        }`}
+                          }`}
                       >
                         <p className="text-[13.5px] font-bold leading-tight text-[#011B42]">
                           {mat.shortLabel}
@@ -628,11 +621,10 @@ export function CustomOrderStudio() {
                         key={opt.id}
                         type="button"
                         onClick={() => setLayerId(opt.id)}
-                        className={`rounded-xl border px-3 py-2 text-left transition-colors ${
-                          active
+                        className={`rounded-xl border px-3 py-2 text-left transition-colors ${active
                             ? 'border-[#0367D9] bg-[#EDF5FF] ring-1 ring-[#0367D9]'
                             : 'border-[#D5E0EE] bg-white hover:border-[#9EB7D8]'
-                        }`}
+                          }`}
                       >
                         <p className="font-mono-spec text-[12.5px] font-bold text-[#011B42]">
                           {opt.id} mm
@@ -663,9 +655,8 @@ export function CustomOrderStudio() {
                           aria-label={`Select color ${sw.name}`}
                           aria-pressed={active}
                           title={sw.name}
-                          className={`h-8 w-8 rounded-full transition-transform hover:scale-110 ${
-                            active ? 'ring-2 ring-[#0367D9] ring-offset-2' : ''
-                          }`}
+                          className={`h-8 w-8 rounded-full transition-transform hover:scale-110 ${active ? 'ring-2 ring-[#0367D9] ring-offset-2' : ''
+                            }`}
                           style={{
                             backgroundColor: sw.hex,
                             border: sw.ring ? `1.5px solid ${sw.ring}` : '1.5px solid rgba(1,27,66,0.12)',

@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import type * as THREE from 'three';
 
 export interface RawStlMetrics {
   triangleCount: number;
@@ -155,8 +155,9 @@ export function parseStlRawData(buffer: ArrayBuffer): RawStlMetrics {
 /**
  * Parses binary or ASCII STL files in-browser and returns Three.js BufferGeometry centered on Y=0.
  */
-export function parseStlArrayBuffer(buffer: ArrayBuffer): ParsedStlMetrics {
+export async function parseStlArrayBuffer(buffer: ArrayBuffer): Promise<ParsedStlMetrics> {
   const raw = parseStlRawData(buffer);
+  const THREE = await import('three');
 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(raw.positions, 3));

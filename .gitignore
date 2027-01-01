@@ -22,3 +22,7 @@ npm-debug.log*
 .idea/
 .DS_Store
 Thumbs.db
+
+/amplify.local.json
+
+.secrets/

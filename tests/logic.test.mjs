@@ -4,6 +4,16 @@ import crypto from 'node:crypto';
 import { parseStlRawData } from '../src/utils/stlParser.ts';
 import { toRazorpayPaise, verifyRazorpaySignature } from '../api/_signature.ts';
 import {
+  computeServerOrderTotal,
+  corsHeaders,
+  hmacSha256Hex,
+  isDummyRazorpayMode,
+  timingSafeEqualHex,
+  TRIAL_KEY_SECRET,
+  verifyRazorpaySignatureWeb,
+  verifyWebhookSignatureWeb,
+} from '../functions/api/_crypto.ts';
+import {
   calculateCustomQuote,
   EMAIL_REGEX,
   GSTIN_REGEX,
@@ -314,4 +324,98 @@ test('Razorpay helpers: paise conversion and timing-safe HMAC-SHA256 verificatio
     verifyRazorpaySignature({ orderId: '', paymentId, signature: validSig, keySecret: secret }),
     false
   );
+});
+
+test('Cloudflare Web Crypto helpers: trial mode detection, HMAC verification, webhook', async () => {
+  assert.equal(isDummyRazorpayMode({}), true);
+  assert.equal(isDummyRazorpayMode({ RAZORPAY_MODE: 'trial' }), true);
+  assert.equal(isDummyRazorpayMode({ RAZORPAY_KEY_ID: 'rzp_trial_123', RAZORPAY_KEY_SECRET: 'abc' }), true);
+  assert.equal(
+    isDummyRazorpayMode({ RAZORPAY_KEY_ID: 'rzp_test_real123', RAZORPAY_KEY_SECRET: 'sec_real123' }),
+    false
+  );
+
+  assert.equal(timingSafeEqualHex('abcdef', 'abcdef'), true);
+  assert.equal(timingSafeEqualHex('abcdef', 'abcdeg'), false);
+  assert.equal(timingSafeEqualHex('abc', 'abcd'), false);
+
+  const orderId = 'order_trial_abc123';
+  const paymentId = 'pay_trial_xyz789';
+  const sig = await hmacSha256Hex(TRIAL_KEY_SECRET, `${orderId}|${paymentId}`);
+  assert.equal(
+    await verifyRazorpaySignatureWeb({ orderId, paymentId, signature: sig, keySecret: TRIAL_KEY_SECRET }),
+    true
+  );
+  assert.equal(
+    await verifyRazorpaySignatureWeb({ orderId, paymentId, signature: 'bad', keySecret: TRIAL_KEY_SECRET }),
+    false
+  );
+
+  const webhookBody = JSON.stringify({ event: 'payment.captured', id: 'evt_1' });
+  const whSig = await hmacSha256Hex('wh_secret', webhookBody);
+  assert.equal(
+    await verifyWebhookSignatureWeb({ rawBody: webhookBody, signature: whSig, webhookSecret: 'wh_secret' }),
+    true
+  );
+  assert.equal(
+    await verifyWebhookSignatureWeb({ rawBody: webhookBody, signature: 'invalid', webhookSecret: 'wh_secret' }),
+    false
+  );
+});
+
+test('Server-side order total recomputation prevents client price tampering', () => {
+  const catalogRows = [
+    { id: 'lamp', price: 1699, in_stock: true },
+    { id: 'vase', price: 1299, in_stock: true },
+    { id: 'sold-out', price: 500, in_stock: false },
+  ];
+
+  // Even if client passes price: 1, server uses DB price 1699
+  const res = computeServerOrderTotal({
+    items: [{ id: 'lamp', quantity: 1, price: 1 }],
+    catalogRows,
+    promoRow: { code: 'LAYER10', discount_pct: 10, min_order: 0, active: true },
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.subtotal, 1699);
+  assert.equal(res.discount, 170);
+  assert.equal(res.shipping, 99);
+  assert.equal(res.total, 1628);
+
+  const freeShip = computeServerOrderTotal({
+    items: [{ id: 'lamp', quantity: 2 }],
+    catalogRows,
+  });
+  assert.equal(freeShip.shipping, 0);
+  assert.equal(freeShip.total, 3398);
+
+  const oos = computeServerOrderTotal({
+    items: [{ id: 'sold-out', quantity: 1 }],
+    catalogRows,
+  });
+  assert.equal(oos.ok, false);
+
+  const unknown = computeServerOrderTotal({
+    items: [{ id: 'fake-item', quantity: 1 }],
+    catalogRows,
+  });
+  assert.equal(unknown.ok, false);
+});
+
+test('CORS headers allow configured Amplify Gen 3 origins and reject unlisted ones', () => {
+  const reqAllowed = new Request('https://api.example.com/api/create-order', {
+    headers: { Origin: 'https://layerlabs.amplify.app' },
+  });
+  const allowed = corsHeaders(reqAllowed, {
+    ALLOWED_ORIGINS: 'https://layerlabs.amplify.app, https://www.layerlabs.in',
+  });
+  assert.equal(allowed['Access-Control-Allow-Origin'], 'https://layerlabs.amplify.app');
+
+  const reqBlocked = new Request('https://api.example.com/api/create-order', {
+    headers: { Origin: 'https://evil.example.com' },
+  });
+  const blocked = corsHeaders(reqBlocked, {
+    ALLOWED_ORIGINS: 'https://layerlabs.amplify.app',
+  });
+  assert.equal(blocked['Access-Control-Allow-Origin'], undefined);
 });

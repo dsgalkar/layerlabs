@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { useStore, type AccountTab } from './StoreContext';
 import { useCart } from './CartContext';
-import { formatINR } from '../data/catalog';
+import { formatINR } from './data/catalog';
 import { ACTIVE_ORDER_FLOW } from '../utils/store';
 import { isValidIndianPhone, PINCODE_REGEX } from '../utils/pricing';
 
@@ -166,11 +166,10 @@ export function AccountModal() {
                       {currentUser.name}
                     </h2>
                     <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                        currentUser.role === 'admin'
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${currentUser.role === 'admin'
                           ? 'bg-[#0367D9] text-white'
                           : 'bg-[#0D7A5F]/12 text-[#0D7A5F]'
-                      }`}
+                        }`}
                     >
                       {currentUser.role === 'admin' && <ShieldCheck className="h-3 w-3" />}
                       {currentUser.role === 'admin' ? 'Admin' : 'Customer'}
@@ -229,11 +228,10 @@ export function AccountModal() {
                     role="tab"
                     aria-selected={active}
                     onClick={() => openAccount(t.id)}
-                    className={`relative inline-flex min-h-[44px] shrink-0 items-center gap-2 border-b-2 px-4 text-[13.5px] font-semibold transition-colors ${
-                      active
+                    className={`relative inline-flex min-h-[44px] shrink-0 items-center gap-2 border-b-2 px-4 text-[13.5px] font-semibold transition-colors ${active
                         ? 'border-[#0367D9] text-[#0367D9]'
                         : 'border-transparent text-[#52698A] hover:text-[#062758]'
-                    }`}
+                      }`}
                   >
                     <Icon className="h-4 w-4" aria-hidden="true" />
                     <span>{t.label}</span>
@@ -322,14 +320,12 @@ export function AccountModal() {
                                 return (
                                   <div key={step} className="flex flex-col gap-1">
                                     <div
-                                      className={`h-1.5 rounded-full ${
-                                        done ? 'bg-[#0367D9]' : 'bg-[#E2EBF7]'
-                                      }`}
+                                      className={`h-1.5 rounded-full ${done ? 'bg-[#0367D9]' : 'bg-[#E2EBF7]'
+                                        }`}
                                     />
                                     <span
-                                      className={`text-[11px] font-medium ${
-                                        done ? 'text-[#011B42]' : 'text-[#738AA8]'
-                                      }`}
+                                      className={`text-[11px] font-medium ${done ? 'text-[#011B42]' : 'text-[#738AA8]'
+                                        }`}
                                     >
                                       {step}
                                     </span>

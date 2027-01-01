@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { useCart } from './CartContext';
 import { useStore } from './StoreContext';
-import { formatINR, type Product } from '../data/catalog';
+import { formatINR, type Product } from './data/catalog';
 
 interface HeaderProps {
   onSelectProduct: (product: Product) => void;
@@ -122,11 +122,10 @@ export function Header({ onSelectProduct }: HeaderProps) {
 
       {/* Main Navigation Bar */}
       <div
-        className={`relative border-b transition-[background-color,box-shadow,border-color] duration-200 ${
-          scrolled
+        className={`relative border-b transition-[background-color,box-shadow,border-color] duration-200 ${scrolled
             ? 'border-[#D5E0EE] bg-white/95 shadow-[0_6px_24px_-12px_rgba(1,27,66,0.14)] backdrop-blur-md'
             : 'border-[#E1E9F4] bg-white/98 backdrop-blur-sm'
-        }`}
+          }`}
       >
         <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           {/* Brand Logo */}
@@ -204,9 +203,8 @@ export function Header({ onSelectProduct }: HeaderProps) {
                   className="inline-flex h-11 items-center gap-2 rounded-full border border-[#D5E0EE] bg-[#F7F9FC] pl-2 pr-3 text-[13.5px] font-semibold text-[#062758] transition-colors hover:border-[#0367D9] hover:text-[#0367D9]"
                 >
                   <span
-                    className={`flex h-7 w-7 items-center justify-center rounded-full text-[12px] font-bold text-white ${
-                      currentUser.role === 'admin' ? 'bg-[#0367D9]' : 'bg-[#062758]'
-                    }`}
+                    className={`flex h-7 w-7 items-center justify-center rounded-full text-[12px] font-bold text-white ${currentUser.role === 'admin' ? 'bg-[#0367D9]' : 'bg-[#062758]'
+                      }`}
                   >
                     {currentUser.name.slice(0, 1).toUpperCase()}
                   </span>
@@ -232,11 +230,10 @@ export function Header({ onSelectProduct }: HeaderProps) {
                         </p>
                         <p className="truncate text-[12px] text-[#52698A]">{currentUser.email}</p>
                         <span
-                          className={`mt-1.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
-                            currentUser.role === 'admin'
+                          className={`mt-1.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${currentUser.role === 'admin'
                               ? 'bg-[#EDF5FF] text-[#0367D9]'
                               : 'bg-emerald-50 text-[#0D7A5F]'
-                          }`}
+                            }`}
                         >
                           {currentUser.role === 'admin' && <ShieldCheck className="h-3 w-3" />}
                           {currentUser.role === 'admin' ? 'Administrator' : 'Customer Account'}

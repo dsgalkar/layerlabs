@@ -144,7 +144,7 @@ export function AboutSection() {
           <div className="flex flex-col gap-5 lg:col-span-6">
             <div className="overflow-hidden rounded-3xl border border-[#D5E0EE] bg-[#EEF3FA] shadow-[var(--shadow-card)]">
               <img
-                src="/images/about-printer-farm.jpg"
+                src="/images/about-printer-farm.webp"
                 alt="MRS Solutions modern glass-enclosed CoreXY 3D printing studio manufacturing LayerLabs articles"
                 width={1200}
                 height={675}

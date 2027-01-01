@@ -1,7 +1,7 @@
 /**
  * Pure pricing calculation utility shared by CustomOrderStudio and automated unit tests.
  */
-import { LAYER_OPTIONS, MATERIALS } from '../data/catalog.ts';
+import { LAYER_OPTIONS, MATERIALS } from '../components/data/catalog.ts';
 
 export interface QuoteInput {
   volumeCm3: number;

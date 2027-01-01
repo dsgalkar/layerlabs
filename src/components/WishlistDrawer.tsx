@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Heart, ShoppingBag, Trash2, X } from 'lucide-react';
 import { useStore } from './StoreContext';
 import { useCart } from './CartContext';
-import { formatINR, type Product } from '../data/catalog';
+import { formatINR, type Product } from './data/catalog';
 
 interface WishlistDrawerProps {
   onSelectProduct: (product: Product) => void;

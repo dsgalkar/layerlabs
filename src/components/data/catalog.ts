@@ -68,7 +68,7 @@ export const PRODUCTS: Product[] = [
     categoryLabel: 'Lighting',
     price: 1699,
     compareAtPrice: 2199,
-    image: '/images/prod-spiral-lamp.jpg',
+    image: '/images/prod-spiral-lamp.webp',
     alt: 'Helix Wave sculptural 3D printed spiral table lamp emitting warm amber glow with a deep navy base',
     tagline: 'Translucent fluted diffuser with warm 3000K USB-C LED core',
     description:
@@ -101,7 +101,7 @@ export const PRODUCTS: Product[] = [
     categoryLabel: 'Planters',
     price: 749,
     compareAtPrice: 999,
-    image: '/images/prod-ribbed-planter.jpg',
+    image: '/images/prod-ribbed-planter.webp',
     alt: 'Pair of ribbed geometric 3D printed succulent planters in matte porcelain white and deep navy with matching saucers',
     tagline: 'Water-sealed ribbed pots with snap-fit drainage trays',
     description:
@@ -135,7 +135,7 @@ export const PRODUCTS: Product[] = [
     categoryLabel: 'Desk & Tech',
     price: 899,
     compareAtPrice: 1149,
-    image: '/images/prod-desk-organizer.jpg',
+    image: '/images/prod-desk-organizer.webp',
     alt: 'Modular deep navy and electric cobalt 3D printed desk organizer holding pens, ruler, and cards',
     tagline: 'Five-bay workspace dock with precision cobalt dividers',
     description:
@@ -169,7 +169,7 @@ export const PRODUCTS: Product[] = [
     categoryLabel: 'Home Decor',
     price: 1299,
     compareAtPrice: 1599,
-    image: '/images/prod-geometric-vase.jpg',
+    image: '/images/prod-geometric-vase.webp',
     alt: 'Tall twisted geometric 3D printed sculptural vase in silk cobalt blue and pearl white with dried eucalyptus stems',
     tagline: 'Two-tone silk cobalt & pearl white sculptural centerpiece',
     description:
@@ -202,7 +202,7 @@ export const PRODUCTS: Product[] = [
     categoryLabel: 'Desk & Tech',
     price: 1099,
     compareAtPrice: 1399,
-    image: '/images/prod-headphone-stand.jpg',
+    image: '/images/prod-headphone-stand.webp',
     alt: 'Sculptural matte navy 3D printed wave headphone stand holding minimalist over-ear headphones',
     tagline: 'Swept-arch studio stand with headband pressure contour',
     description:
@@ -234,7 +234,7 @@ export const PRODUCTS: Product[] = [
     categoryLabel: 'Custom Gifts',
     price: 1899,
     compareAtPrice: 2499,
-    image: '/images/prod-lithophane-lamp.jpg',
+    image: '/images/prod-lithophane-lamp.webp',
     alt: 'Glowing 3D printed spherical textured moon and lithophane night lamp resting on a navy tripod stand',
     tagline: 'Personalized photo-engraved sphere illuminated with warm LED',
     description:
@@ -268,7 +268,7 @@ export const PRODUCTS: Product[] = [
     categoryLabel: 'Home Decor',
     price: 1499,
     compareAtPrice: 1899,
-    image: '/images/prod-wall-clock.jpg',
+    image: '/images/prod-wall-clock.webp',
     alt: 'Minimalist concentric ripple 3D printed wall clock in matte white with navy and cobalt blue hands',
     tagline: 'Silent-sweep architectural dial cast in layered wave geometry',
     description:
@@ -300,7 +300,7 @@ export const PRODUCTS: Product[] = [
     categoryLabel: 'Custom Gifts',
     price: 699,
     compareAtPrice: 899,
-    image: '/images/prod-phone-dock.jpg',
+    image: '/images/prod-phone-dock.webp',
     alt: 'Sculptural electric cobalt blue 3D printed passive acoustic phone amplifier and dock',
     tagline: 'Power-free acoustic channel amplifier with cable pass-through',
     description:

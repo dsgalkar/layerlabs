@@ -18,7 +18,7 @@ import { AuthModal } from './components/AuthModal';
 import { AccountModal } from './components/AccountModal';
 import { AdminDashboard } from './components/AdminDashboard';
 import { ToastBanner } from './components/ToastBanner';
-import type { Product } from './data/catalog';
+import type { Product } from './components/data/catalog';
 
 export default function App() {
   const [activeProduct, setActiveProduct] = useState<Product | null>(null);

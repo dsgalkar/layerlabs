@@ -15,9 +15,13 @@ import {
 import { useCart } from './CartContext';
 import { useStore } from './StoreContext';
 import { DemoPaymentModal } from './DemoPaymentModal';
-import { FREE_SHIPPING_THRESHOLD, formatINR } from '../data/catalog';
+import { FREE_SHIPPING_THRESHOLD, formatINR } from './data/catalog';
 import { EMAIL_REGEX, GSTIN_REGEX, isValidIndianPhone, PINCODE_REGEX } from '../utils/pricing';
-import { startRazorpayCheckout } from '../utils/razorpay';
+import {
+  startRazorpayCheckout,
+  verifyPaymentWithServer,
+  type RazorpayTrialOrderPayload,
+} from '../utils/razorpay';
 import {
   generateOrderId,
   generatePaymentRef,
@@ -58,6 +62,8 @@ export function CartDrawer() {
   const [gatewayBusy, setGatewayBusy] = useState(false);
   const [gatewayStatus, setGatewayStatus] = useState('');
   const [suggestDemo, setSuggestDemo] = useState(false);
+  const [pendingTrialOrder, setPendingTrialOrder] = useState<RazorpayTrialOrderPayload | null>(null);
+  const [pendingReceiptId, setPendingReceiptId] = useState<string>('');
 
   // Checkout fields
   const [fullName, setFullName] = useState('');
@@ -215,16 +221,29 @@ export function CartDrawer() {
     }
 
     const receiptOrderId = generateOrderId();
+    setPendingReceiptId(receiptOrderId);
+    setPendingTrialOrder(null);
     await startRazorpayCheckout({
       amountInr: total,
       receipt: receiptOrderId,
       preferredMethod: paymentMode,
+      items: items.map((i) => ({
+        id: i.id,
+        quantity: i.quantity,
+        price: i.price,
+        isCustomPrint: i.isCustomPrint,
+      })),
+      promoCode: promoApplied ? promoCode : undefined,
       name: fullName.trim(),
       email: email.trim(),
       phone: phone.trim(),
       onBusyChange: (busy, label) => {
         setGatewayBusy(busy);
         setGatewayStatus(label ?? '');
+      },
+      onTrialMode: (trialPayload) => {
+        setPendingTrialOrder(trialPayload);
+        setPayModalOpen(true);
       },
       onVerified: ({ paymentId, paymentStatus }) => {
         finalizeOrder(paymentMode, paymentId, paymentStatus, receiptOrderId);
@@ -290,8 +309,8 @@ export function CartDrawer() {
                   {view === 'cart'
                     ? `Your Cart (${items.reduce((a, b) => a + b.quantity, 0)})`
                     : view === 'checkout'
-                    ? 'Checkout'
-                    : 'Order Confirmed'}
+                      ? 'Checkout'
+                      : 'Order Confirmed'}
                 </h2>
               </div>
               <button
@@ -324,9 +343,8 @@ export function CartDrawer() {
                     initial={false}
                     animate={{ width: `${progressPct}%` }}
                     transition={{ duration: 0.35 }}
-                    className={`h-full rounded-full ${
-                      amountToFreeShipping === 0 ? 'bg-[#0D7A5F]' : 'bg-[#0367D9]'
-                    }`}
+                    className={`h-full rounded-full ${amountToFreeShipping === 0 ? 'bg-[#0D7A5F]' : 'bg-[#0367D9]'
+                      }`}
                   />
                 </div>
               </div>
@@ -555,11 +573,10 @@ export function CartDrawer() {
                           key={opt.id}
                           type="button"
                           onClick={() => setPaymentMode(opt.id as PaymentMethod)}
-                          className={`rounded-xl border px-2.5 py-2.5 text-[12.5px] font-semibold transition-colors ${
-                            paymentMode === opt.id
+                          className={`rounded-xl border px-2.5 py-2.5 text-[12.5px] font-semibold transition-colors ${paymentMode === opt.id
                               ? 'border-[#0367D9] bg-[#EDF5FF] text-[#0367D9]'
                               : 'border-[#DCE5F2] bg-white text-[#334A6B]'
-                          }`}
+                            }`}
                         >
                           {opt.label}
                         </button>
@@ -830,8 +847,30 @@ export function CartDrawer() {
             customerName={fullName.trim() || currentUser?.name || 'Customer'}
             customerEmail={email.trim() || currentUser?.email || 'customer@example.com'}
             itemCount={items.reduce((a, b) => a + b.quantity, 0)}
-            onCancel={() => setPayModalOpen(false)}
-            onSuccess={({ method, paymentRef }) => finalizeOrder(method, paymentRef, 'Paid (Demo)')}
+            onCancel={() => {
+              setPayModalOpen(false);
+              setPendingTrialOrder(null);
+            }}
+            onSuccess={async ({ method, paymentRef }) => {
+              if (pendingTrialOrder) {
+                try {
+                  const res = await verifyPaymentWithServer({
+                    razorpay_order_id: pendingTrialOrder.orderId,
+                    razorpay_payment_id: pendingTrialOrder.paymentId,
+                    razorpay_signature: pendingTrialOrder.signature,
+                  });
+                  if (res.verified && res.paymentId) {
+                    finalizeOrder(method, res.paymentId, 'Paid (Razorpay Test)', pendingReceiptId || undefined);
+                    setPendingTrialOrder(null);
+                    return;
+                  }
+                } catch {
+                  // Fall through to local demo ref if verify endpoint unreachable
+                }
+              }
+              finalizeOrder(method, paymentRef, 'Paid (Demo)', pendingReceiptId || undefined);
+              setPendingTrialOrder(null);
+            }}
           />
         </div>
       )}

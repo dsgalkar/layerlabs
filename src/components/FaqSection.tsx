@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronDown } from 'lucide-react';
-import { FAQS } from '../data/catalog';
+import { FAQS } from './data/catalog';
 
 export function FaqSection() {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
@@ -31,9 +31,8 @@ export function FaqSection() {
                 >
                   <span className="text-[16px] font-bold text-[#011B42]">{item.q}</span>
                   <ChevronDown
-                    className={`h-5 w-5 shrink-0 text-[#0367D9] transition-transform duration-200 ${
-                      isOpen ? 'rotate-180' : ''
-                    }`}
+                    className={`h-5 w-5 shrink-0 text-[#0367D9] transition-transform duration-200 ${isOpen ? 'rotate-180' : ''
+                      }`}
                     aria-hidden="true"
                   />
                 </button>
