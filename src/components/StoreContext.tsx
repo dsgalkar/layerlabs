@@ -9,22 +9,29 @@ import {
 } from 'react';
 import { PRODUCTS, type Product } from './data/catalog';
 import {
+  canSendOtp,
   createSeedOrders,
   createSeedUsers,
   DEFAULT_PROMOS,
+  DEMO_ADMIN_CREDENTIALS,
+  generateSixDigitOtp,
+  getTodayDateKey,
   hashDemoPassword,
+  OTP_EXPIRY_MS,
   slugifyProductId,
   validateProductDraft,
   type OrderRecord,
   type OrderStatus,
+  type OtpRateRecord,
   type ProductDraft,
   type PromoCodeRecord,
   type SavedAddress,
   type UserAccount,
 } from '../utils/store';
-import { EMAIL_REGEX, isValidIndianPhone } from '../utils/pricing';
+import { EMAIL_REGEX } from '../utils/pricing';
+import { isValidPhoneNumber } from './PhoneInput';
 import { isSupabaseConfigured, supabase } from '../utils/supabase';
-import { getAmplifyBackend, isAmplifyBackendConfigured } from '../utils/amplifyBackend';
+import { apiUrl, getAmplifyBackend, isAmplifyBackendConfigured } from '../utils/amplifyBackend';
 import {
   mapDbAddress,
   mapDbOrder,
@@ -41,7 +48,18 @@ import {
 } from '../utils/supabaseApi';
 
 export type AccountTab = 'orders' | 'wishlist' | 'addresses' | 'profile';
-export type AuthTab = 'login' | 'register';
+export type AuthTab = 'login' | 'register' | 'forgot';
+
+interface OtpRequestResult {
+  ok: boolean;
+  error?: string;
+  email?: string;
+  demoOtp?: string;
+  emailDelivered?: boolean;
+  waitMs?: number;
+  remainingToday?: number;
+  reason?: 'cooldown' | 'daily_limit';
+}
 
 interface ToastMessage {
   id: number;
@@ -66,7 +84,7 @@ interface StoreContextValue {
   // Auth & Users
   users: UserAccount[];
   currentUser: UserAccount | null;
-  login: (email: string, password: string) => ActionResult;
+  login: (identifier: string, password: string) => ActionResult;
   register: (input: {
     name: string;
     email: string;
@@ -75,6 +93,17 @@ interface StoreContextValue {
   }) => ActionResult;
   logout: () => void;
   updateProfile: (input: { name: string; phone?: string }) => ActionResult;
+  changePassword: (currentPassword: string, newPassword: string) => ActionResult;
+  getOtpStatus: (identifier: string) => {
+    allowed: boolean;
+    waitMs: number;
+    sentCount: number;
+    remainingToday: number;
+    reason?: 'cooldown' | 'daily_limit';
+  };
+  requestPasswordResetOtp: (identifier: string) => Promise<OtpRequestResult>;
+  resetPasswordWithOtp: (identifier: string, otpCode: string, newPassword: string) => ActionResult;
+  recentAddresses: SavedAddress[];
   saveAddress: (addr: Omit<SavedAddress, 'id'>) => void;
   removeAddress: (id: string) => void;
 
@@ -92,12 +121,23 @@ interface StoreContextValue {
     order: Omit<OrderRecord, 'createdAt' | 'updatedAt' | 'status'> & { status?: OrderStatus }
   ) => OrderRecord;
   updateOrderStatus: (orderId: string, status: OrderStatus) => void;
+  updateOrderDispatch: (
+    orderId: string,
+    patch: {
+      status?: OrderStatus;
+      courierName?: string;
+      trackingNumber?: string;
+      estimatedDelivery?: string;
+      dispatchNote?: string;
+    }
+  ) => void;
   cancelMyOrder: (orderId: string) => ActionResult;
   deleteOrder: (orderId: string) => void;
 
   // Promos
   promoCodes: PromoCodeRecord[];
   addPromoCode: (promo: PromoCodeRecord) => ActionResult;
+  updatePromoCode: (originalCode: string, updated: PromoCodeRecord) => ActionResult;
   togglePromoCode: (code: string) => void;
   deletePromoCode: (code: string) => void;
 
@@ -133,9 +173,20 @@ const KEYS = {
   users: 'layerlabs_users_v1',
   session: 'layerlabs_session_v1',
   guestWishlist: 'layerlabs_guest_wishlist_v1',
+  guestAddresses: 'layerlabs_recent_addresses_v1',
   orders: 'layerlabs_orders_v1',
   promos: 'layerlabs_promos_v1',
+  otpRecords: 'layerlabs_otp_v1',
 } as const;
+
+const MAX_RECENT_ADDRESSES = 5;
+
+function normalizeAddressKey(addr: Pick<SavedAddress, 'address' | 'city' | 'pincode' | 'phone'>): string {
+  return `${addr.address}|${addr.city}|${addr.pincode}|${addr.phone}`
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
 const StoreContext = createContext<StoreContextValue | null>(null);
 
@@ -173,17 +224,41 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const [users, setUsers] = useState<UserAccount[]>(() => {
     const seed = createSeedUsers();
-    const loaded = readStorage<UserAccount[]>(KEYS.users, seed, (v): v is UserAccount[] =>
+    const isDev = import.meta.env.DEV;
+    // Never ship seeded demo customer account (Aarav) in production builds
+    const initialSeed = isDev ? seed : seed.filter((u) => u.id !== 'usr-cust-1');
+    const loaded = readStorage<UserAccount[]>(KEYS.users, initialSeed, (v): v is UserAccount[] =>
       isArray(v) && v.length > 0 && v.every((u) => !!u && typeof (u as UserAccount).email === 'string' && typeof (u as UserAccount).role === 'string')
     );
-    // Ensure seeded demo admin always exists if someone clears partial state
-    if (!loaded.some((u) => u.role === 'admin')) return [...seed, ...loaded];
-    return loaded;
+    const cleaned = isDev ? loaded : loaded.filter((u) => u.id !== 'usr-cust-1');
+    // Ensure admin account exists for local fallback
+    if (!cleaned.some((u) => u.role === 'admin')) return [...initialSeed.filter((u) => u.role === 'admin'), ...cleaned];
+    return cleaned.map((u) =>
+      u.id === 'usr-admin-1' && !u.loginId
+        ? {
+            ...u,
+            loginId: DEMO_ADMIN_CREDENTIALS.id,
+            passwordHash: hashDemoPassword(DEMO_ADMIN_CREDENTIALS.password),
+          }
+        : u
+    );
   });
+
+  const [otpRecords, setOtpRecords] = useState<Record<string, OtpRateRecord>>(() =>
+    readStorage<Record<string, OtpRateRecord>>(KEYS.otpRecords, {}, (v): v is Record<string, OtpRateRecord> =>
+      Boolean(v) && typeof v === 'object' && !Array.isArray(v)
+    )
+  );
 
   const [sessionUserId, setSessionUserId] = useState<string | null>(() => {
     try {
-      return localStorage.getItem(KEYS.session);
+      const stored = localStorage.getItem(KEYS.session);
+      // Never auto-restore the seeded demo customer session in production
+      if (!import.meta.env.DEV && stored === 'usr-cust-1') {
+        localStorage.removeItem(KEYS.session);
+        return null;
+      }
+      return stored;
     } catch {
       return null;
     }
@@ -195,9 +270,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     )
   );
 
+  const [guestAddresses, setGuestAddresses] = useState<SavedAddress[]>(() =>
+    readStorage<SavedAddress[]>(KEYS.guestAddresses, [], (v): v is SavedAddress[] =>
+      isArray(v) &&
+      v.every(
+        (a) =>
+          !!a &&
+          typeof (a as SavedAddress).id === 'string' &&
+          typeof (a as SavedAddress).address === 'string' &&
+          typeof (a as SavedAddress).pincode === 'string'
+      )
+    )
+  );
+
   const [orders, setOrders] = useState<OrderRecord[]>(() =>
-    readStorage<OrderRecord[]>(KEYS.orders, createSeedOrders(PRODUCTS), (v): v is OrderRecord[] =>
-      isArray(v) && v.every((o) => !!o && typeof (o as OrderRecord).id === 'string')
+    readStorage<OrderRecord[]>(
+      KEYS.orders,
+      import.meta.env.DEV ? createSeedOrders(PRODUCTS) : [],
+      (v): v is OrderRecord[] =>
+        isArray(v) && v.every((o) => !!o && typeof (o as OrderRecord).id === 'string')
     )
   );
 
@@ -219,8 +310,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => writeStorage(KEYS.products, products), [products]);
   useEffect(() => writeStorage(KEYS.users, users), [users]);
   useEffect(() => writeStorage(KEYS.guestWishlist, guestWishlist), [guestWishlist]);
+  useEffect(() => writeStorage(KEYS.guestAddresses, guestAddresses), [guestAddresses]);
   useEffect(() => writeStorage(KEYS.orders, orders), [orders]);
   useEffect(() => writeStorage(KEYS.promos, promoCodes), [promoCodes]);
+  useEffect(() => writeStorage(KEYS.otpRecords, otpRecords), [otpRecords]);
 
   useEffect(() => {
     try {
@@ -473,18 +566,29 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 
   // --- Auth & Profile ---
+  const findUserByIdentifier = useCallback(
+    (rawIdentifier: string): UserAccount | undefined => {
+      const id = rawIdentifier.trim().toLowerCase();
+      if (!id) return undefined;
+      return users.find(
+        (u) => u.email.toLowerCase() === id || (u.loginId && u.loginId.toLowerCase() === id)
+      );
+    },
+    [users]
+  );
+
   const login = useCallback(
-    (rawEmail: string, password: string): ActionResult => {
-      const email = rawEmail.trim().toLowerCase();
-      if (!EMAIL_REGEX.test(email)) {
-        return { ok: false, error: 'Please enter a valid email address.' };
+    (rawIdentifier: string, password: string): ActionResult => {
+      const identifier = rawIdentifier.trim().toLowerCase();
+      if (!identifier) {
+        return { ok: false, error: 'Please enter your email address or admin ID.' };
       }
       if (!password) {
         return { ok: false, error: 'Please enter your password.' };
       }
-      const user = users.find((u) => u.email.toLowerCase() === email);
+      const user = findUserByIdentifier(identifier);
       if (!user || user.passwordHash !== hashDemoPassword(password)) {
-        return { ok: false, error: 'Invalid email or password.' };
+        return { ok: false, error: 'Invalid ID/email or password.' };
       }
 
       // Merge any guest wishlist items into this account cleanly
@@ -504,7 +608,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       notify(`Welcome back, ${user.name.split(' ')[0]}!`);
       return { ok: true };
     },
-    [users, guestWishlist, notify]
+    [findUserByIdentifier, guestWishlist, notify]
   );
 
   const register = useCallback(
@@ -519,11 +623,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (!EMAIL_REGEX.test(email)) {
         return { ok: false, error: 'Please enter a valid email address.' };
       }
-      if (phone && !isValidIndianPhone(phone)) {
-        return { ok: false, error: 'Enter a valid 10-digit Indian phone number or leave it blank.' };
+      if (phone && !isValidPhoneNumber(phone)) {
+        return { ok: false, error: 'Enter a valid phone number with country code or leave it blank.' };
       }
-      if (input.password.length < 6) {
-        return { ok: false, error: 'Password must be at least 6 characters.' };
+      if (input.password.length < 8) {
+        return { ok: false, error: 'Password must be at least 8 characters.' };
       }
       if (users.some((u) => u.email.toLowerCase() === email)) {
         return { ok: false, error: 'An account with this email already exists.' };
@@ -564,8 +668,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const name = input.name.trim();
       const phone = input.phone?.trim() ?? '';
       if (name.length < 2) return { ok: false, error: 'Name must be at least 2 characters.' };
-      if (phone && !isValidIndianPhone(phone)) {
-        return { ok: false, error: 'Enter a valid 10-digit Indian phone number.' };
+      if (phone && !isValidPhoneNumber(phone)) {
+        return { ok: false, error: 'Enter a valid phone number with country code.' };
       }
       setUsers((prev) =>
         prev.map((u) =>
@@ -578,18 +682,181 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [currentUser, notify]
   );
 
+  const changePassword = useCallback(
+    (currentPassword: string, newPassword: string): ActionResult => {
+      if (!currentUser) return { ok: false, error: 'You must be signed in.' };
+      if (!currentPassword) return { ok: false, error: 'Enter your current password.' };
+      if (currentUser.passwordHash !== hashDemoPassword(currentPassword)) {
+        return { ok: false, error: 'Current password is incorrect.' };
+      }
+      if (newPassword.length < 8) {
+        return { ok: false, error: 'New password must be at least 8 characters.' };
+      }
+      if (newPassword === currentPassword) {
+        return { ok: false, error: 'New password must be different from your current password.' };
+      }
+      const nextHash = hashDemoPassword(newPassword);
+      setUsers((prev) =>
+        prev.map((u) => (u.id === currentUser.id ? { ...u, passwordHash: nextHash } : u))
+      );
+      notify('Password updated successfully');
+      return { ok: true };
+    },
+    [currentUser, notify]
+  );
+
+  const getOtpStatus = useCallback(
+    (rawIdentifier: string) => {
+      const user = findUserByIdentifier(rawIdentifier);
+      const key = (user?.email ?? rawIdentifier).trim().toLowerCase();
+      return canSendOtp(otpRecords[key]);
+    },
+    [findUserByIdentifier, otpRecords]
+  );
+
+  const requestPasswordResetOtp = useCallback(
+    async (rawIdentifier: string): Promise<OtpRequestResult> => {
+      const user = findUserByIdentifier(rawIdentifier);
+      if (!user) {
+        return { ok: false, error: 'No account found for that email or admin ID.' };
+      }
+
+      const key = user.email.toLowerCase();
+      const now = Date.now();
+      const status = canSendOtp(otpRecords[key], now);
+
+      if (!status.allowed) {
+        if (status.reason === 'daily_limit') {
+          return {
+            ok: false,
+            error: 'Daily limit of 3 OTP emails reached. Please try again tomorrow.',
+            remainingToday: 0,
+            reason: 'daily_limit',
+          };
+        }
+        return {
+          ok: false,
+          error: 'Please wait for the 30-minute cooldown before requesting another OTP.',
+          waitMs: status.waitMs,
+          remainingToday: status.remainingToday,
+          reason: 'cooldown',
+        };
+      }
+
+      const otp = generateSixDigitOtp();
+      const today = getTodayDateKey(now);
+      const existingTimestamps =
+        otpRecords[key]?.dateKey === today ? otpRecords[key].sentTimestamps : [];
+      const nextRecord: OtpRateRecord = {
+        email: key,
+        dateKey: today,
+        sentTimestamps: [...existingTimestamps, now],
+        codeHash: hashDemoPassword(`${key}::${otp}`),
+        expiresAt: now + OTP_EXPIRY_MS,
+      };
+
+      setOtpRecords((prev) => ({ ...prev, [key]: nextRecord }));
+
+      // Attempt real email delivery via Resend endpoint (/api/send-email)
+      let emailDelivered = false;
+      try {
+        const res = await fetch(apiUrl('/api/send-email'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            to: user.email,
+            subject: 'LayerLabs Password Reset OTP',
+            text: `Hi ${user.name},\n\nYour LayerLabs password reset OTP is: ${otp}\n\nThis code expires in 10 minutes. You can request up to 3 OTPs per day (30 minutes apart).\n\nIf you did not request this, you can safely ignore this email.\n\n— LayerLabs (MRS Solutions)`,
+          }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as { ok?: boolean; skipped?: boolean };
+          emailDelivered = Boolean(data.ok && !data.skipped);
+        }
+      } catch {
+        emailDelivered = false;
+      }
+
+      const remainingToday = Math.max(0, 3 - nextRecord.sentTimestamps.length);
+      notify(
+        emailDelivered
+          ? `OTP sent to ${user.email}`
+          : `OTP generated for ${user.email} (local preview mode)`
+      );
+
+      return {
+        ok: true,
+        email: user.email,
+        emailDelivered,
+        demoOtp: emailDelivered ? undefined : otp,
+        waitMs: 30 * 60 * 1000,
+        remainingToday,
+      };
+    },
+    [findUserByIdentifier, otpRecords, notify]
+  );
+
+  const resetPasswordWithOtp = useCallback(
+    (rawIdentifier: string, otpCode: string, newPassword: string): ActionResult => {
+      const user = findUserByIdentifier(rawIdentifier);
+      if (!user) return { ok: false, error: 'Account not found.' };
+      const key = user.email.toLowerCase();
+      const record = otpRecords[key];
+      if (!record || !record.codeHash || !record.expiresAt) {
+        return { ok: false, error: 'Please request an OTP first.' };
+      }
+      if (Date.now() > record.expiresAt) {
+        return { ok: false, error: 'OTP has expired. Request a new one after cooldown.' };
+      }
+      const cleanOtp = otpCode.trim();
+      if (record.codeHash !== hashDemoPassword(`${key}::${cleanOtp}`)) {
+        return { ok: false, error: 'Incorrect OTP code.' };
+      }
+      if (newPassword.length < 8) {
+        return { ok: false, error: 'New password must be at least 8 characters.' };
+      }
+
+      const nextHash = hashDemoPassword(newPassword);
+      setUsers((prev) =>
+        prev.map((u) => (u.id === user.id ? { ...u, passwordHash: nextHash } : u))
+      );
+      // Clear used OTP while preserving today's sentTimestamps rate limit
+      setOtpRecords((prev) => ({
+        ...prev,
+        [key]: { ...record, codeHash: undefined, expiresAt: undefined },
+      }));
+      notify('Password reset successful — you can now sign in');
+      return { ok: true };
+    },
+    [findUserByIdentifier, otpRecords, notify]
+  );
+
+  const recentAddresses = useMemo(
+    () => (currentUser ? currentUser.addresses : guestAddresses),
+    [currentUser, guestAddresses]
+  );
+
   const saveAddress = useCallback(
     (addr: Omit<SavedAddress, 'id'>) => {
-      if (!currentUser) return;
+      const normalizedKey = normalizeAddressKey(addr);
       const saved: SavedAddress = {
         ...addr,
-        id: `addr-${Date.now().toString(36)}`,
+        id: `addr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
       };
-      setUsers((prev) =>
-        prev.map((u) =>
-          u.id === currentUser.id ? { ...u, addresses: [saved, ...u.addresses] } : u
-        )
-      );
+      if (currentUser) {
+        setUsers((prev) =>
+          prev.map((u) => {
+            if (u.id !== currentUser.id) return u;
+            const deduped = u.addresses.filter((a) => normalizeAddressKey(a) !== normalizedKey);
+            return { ...u, addresses: [saved, ...deduped].slice(0, MAX_RECENT_ADDRESSES) };
+          })
+        );
+      } else {
+        setGuestAddresses((prev) => {
+          const deduped = prev.filter((a) => normalizeAddressKey(a) !== normalizedKey);
+          return [saved, ...deduped].slice(0, MAX_RECENT_ADDRESSES);
+        });
+      }
       notify(`Saved “${addr.label}” address`);
     },
     [currentUser, notify]
@@ -597,14 +864,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const removeAddress = useCallback(
     (id: string) => {
-      if (!currentUser) return;
-      setUsers((prev) =>
-        prev.map((u) =>
-          u.id === currentUser.id
-            ? { ...u, addresses: u.addresses.filter((a) => a.id !== id) }
-            : u
-        )
-      );
+      if (currentUser) {
+        setUsers((prev) =>
+          prev.map((u) =>
+            u.id === currentUser.id
+              ? { ...u, addresses: u.addresses.filter((a) => a.id !== id) }
+              : u
+          )
+        );
+      } else {
+        setGuestAddresses((prev) => prev.filter((a) => a.id !== id));
+      }
       notify('Address removed');
     },
     [currentUser, notify]
@@ -704,6 +974,38 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [notify]
   );
 
+  const updateOrderDispatch = useCallback(
+    (
+      orderId: string,
+      patch: {
+        status?: OrderStatus;
+        courierName?: string;
+        trackingNumber?: string;
+        estimatedDelivery?: string;
+        dispatchNote?: string;
+      }
+    ) => {
+      const now = new Date().toISOString();
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.id === orderId
+            ? {
+                ...o,
+                status: patch.status ?? o.status,
+                courierName: patch.courierName?.trim() || undefined,
+                trackingNumber: patch.trackingNumber?.trim() || undefined,
+                estimatedDelivery: patch.estimatedDelivery?.trim() || undefined,
+                dispatchNote: patch.dispatchNote?.trim() || undefined,
+                updatedAt: now,
+              }
+            : o
+        )
+      );
+      notify(`Saved dispatch details for ${orderId}`);
+    },
+    [notify]
+  );
+
   const cancelMyOrder = useCallback(
     (orderId: string): ActionResult => {
       const target = orders.find((o) => o.id === orderId);
@@ -765,6 +1067,40 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [notify]
   );
 
+  const updatePromoCode = useCallback(
+    (originalCode: string, updated: PromoCodeRecord): ActionResult => {
+      const cleanCode = updated.code.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+      if (cleanCode.length < 3) {
+        return { ok: false, error: 'Promo code must be at least 3 alphanumeric characters.' };
+      }
+      if (updated.discountPct < 1 || updated.discountPct > 75) {
+        return { ok: false, error: 'Discount percentage must be between 1% and 75%.' };
+      }
+      if (
+        cleanCode !== originalCode.toUpperCase() &&
+        promoCodes.some((p) => p.code.toUpperCase() === cleanCode)
+      ) {
+        return { ok: false, error: `Promo code ${cleanCode} already exists.` };
+      }
+      setPromoCodes((prev) =>
+        prev.map((p) =>
+          p.code === originalCode
+            ? {
+                code: cleanCode,
+                discountPct: Math.round(updated.discountPct),
+                minOrder: Math.max(0, Math.round(updated.minOrder || 0)),
+                active: Boolean(updated.active),
+                description: updated.description.trim() || `${updated.discountPct}% off LayerLabs order`,
+              }
+            : p
+        )
+      );
+      notify(`Updated promo code ${cleanCode}`);
+      return { ok: true };
+    },
+    [promoCodes, notify]
+  );
+
   const deletePromoCode = useCallback(
     (code: string) => {
       setPromoCodes((prev) => prev.filter((p) => p.code !== code));
@@ -824,6 +1160,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       register,
       logout,
       updateProfile,
+      changePassword,
+      getOtpStatus,
+      requestPasswordResetOtp,
+      resetPasswordWithOtp,
+      recentAddresses,
       saveAddress,
       removeAddress,
       wishlistIds,
@@ -835,10 +1176,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       myOrders,
       createOrder,
       updateOrderStatus,
+      updateOrderDispatch,
       cancelMyOrder,
       deleteOrder,
       promoCodes,
       addPromoCode,
+      updatePromoCode,
       togglePromoCode,
       deletePromoCode,
       resetDemoData,
@@ -872,6 +1215,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       register,
       logout,
       updateProfile,
+      changePassword,
+      getOtpStatus,
+      requestPasswordResetOtp,
+      resetPasswordWithOtp,
+      recentAddresses,
       saveAddress,
       removeAddress,
       wishlistIds,
@@ -883,10 +1231,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       myOrders,
       createOrder,
       updateOrderStatus,
+      updateOrderDispatch,
       cancelMyOrder,
       deleteOrder,
       promoCodes,
       addPromoCode,
+      updatePromoCode,
       togglePromoCode,
       deletePromoCode,
       resetDemoData,

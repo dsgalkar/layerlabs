@@ -4,6 +4,9 @@
  */
 
 export interface CfEnv {
+  // Feature flags (server-enforced; default disabled unless set to 'true')
+  CUSTOM_STUDIO_ENABLED?: string;
+
   // Optional CORS allowlist for cross-origin Amplify Gen 3 frontend -> Cloudflare Workers API
   ALLOWED_ORIGINS?: string;
 
@@ -184,6 +187,7 @@ export function computeServerOrderTotal(params: {
   items: ServerCartItemInput[];
   catalogRows: ServerPriceCatalogRow[];
   promoRow?: ServerPromoRow | null;
+  allowCustomPrints?: boolean;
 }): { ok: boolean; subtotal: number; discount: number; shipping: number; total: number; error?: string } {
   if (!Array.isArray(params.items) || params.items.length === 0) {
     return { ok: false, subtotal: 0, discount: 0, shipping: 0, total: 0, error: 'Cart is empty.' };
@@ -197,6 +201,16 @@ export function computeServerOrderTotal(params: {
       return { ok: false, subtotal: 0, discount: 0, shipping: 0, total: 0, error: 'Invalid item quantity.' };
     }
     if (item.isCustomPrint) {
+      if (!params.allowCustomPrints) {
+        return {
+          ok: false,
+          subtotal: 0,
+          discount: 0,
+          shipping: 0,
+          total: 0,
+          error: 'Custom 3D Print Studio orders are currently disabled.',
+        };
+      }
       const unit = Math.max(299, Math.round(Number(item.price) || 0));
       if (!Number.isFinite(unit) || unit > 500_000) {
         return { ok: false, subtotal: 0, discount: 0, shipping: 0, total: 0, error: 'Invalid custom print quote.' };

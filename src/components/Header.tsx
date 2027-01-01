@@ -6,18 +6,21 @@ import {
   LogOut,
   Menu,
   Package,
+  RotateCcw,
   Search,
   ShieldCheck,
   ShoppingBag,
+  SlidersHorizontal,
   User,
   X,
 } from 'lucide-react';
 import { useCart } from './CartContext';
 import { useStore } from './StoreContext';
-import { formatINR, type Product } from './data/catalog';
+import { CATEGORIES, formatINR, type CategoryId, type Product } from './data/catalog';
 
 interface HeaderProps {
   onSelectProduct: (product: Product) => void;
+  onSearchSubmit?: (query: string, category?: CategoryId) => void;
 }
 
 const NAV_LINKS = [
@@ -28,7 +31,7 @@ const NAV_LINKS = [
   { href: '#about', label: 'About Us' },
 ];
 
-export function Header({ onSelectProduct }: HeaderProps) {
+export function Header({ onSelectProduct, onSearchSubmit }: HeaderProps) {
   const { itemCount, openCart } = useCart();
   const {
     products,
@@ -45,6 +48,11 @@ export function Header({ onSelectProduct }: HeaderProps) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [searchCategory, setSearchCategory] = useState<CategoryId>('all');
+  const [searchMaxPrice, setSearchMaxPrice] = useState<number>(0);
+  const [searchInStockOnly, setSearchInStockOnly] = useState(false);
+  const [searchMaterial, setSearchMaterial] = useState('all');
+  const [searchSort, setSearchSort] = useState<'featured' | 'price-asc' | 'price-desc' | 'rating'>('featured');
   const searchInputRef = useRef<HTMLInputElement>(null);
   const headerRef = useRef<HTMLElement>(null);
 
@@ -95,22 +103,55 @@ export function Header({ onSelectProduct }: HeaderProps) {
     };
   }, []);
 
+  const materialOptions = useMemo(() => {
+    const allowed = ['PLA', 'ABS', 'PETG'];
+    return ['all', ...allowed];
+  }, []);
+
   const searchResults = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return products.slice(0, 4);
-    return products.filter(
-      (p) =>
+    const list = products.filter((p) => {
+      if (searchCategory !== 'all' && p.category !== searchCategory) return false;
+      if (searchInStockOnly && !p.inStock) return false;
+      if (searchMaxPrice > 0 && p.price > searchMaxPrice) return false;
+      if (searchMaterial !== 'all' && !p.material.toLowerCase().includes(searchMaterial.toLowerCase())) {
+        return false;
+      }
+      if (!q) return true;
+      return (
         p.name.toLowerCase().includes(q) ||
         p.categoryLabel.toLowerCase().includes(q) ||
         p.material.toLowerCase().includes(q) ||
         p.tagline.toLowerCase().includes(q)
-    );
-  }, [products, query]);
+      );
+    });
+    const sorted = [...list];
+    if (searchSort === 'price-asc') sorted.sort((a, b) => a.price - b.price);
+    else if (searchSort === 'price-desc') sorted.sort((a, b) => b.price - a.price);
+    else if (searchSort === 'rating') sorted.sort((a, b) => b.rating - a.rating);
+    return sorted;
+  }, [products, query, searchCategory, searchMaxPrice, searchInStockOnly, searchMaterial, searchSort]);
+
+  const resetSearchFilters = () => {
+    setQuery('');
+    setSearchCategory('all');
+    setSearchMaxPrice(0);
+    setSearchInStockOnly(false);
+    setSearchMaterial('all');
+    setSearchSort('featured');
+  };
+
+  const submitSearchToShop = () => {
+    onSearchSubmit?.(query.trim(), searchCategory);
+    setSearchOpen(false);
+    const el = document.getElementById('shop');
+    if (el) el.scrollIntoView({ behavior: 'smooth' });
+  };
 
   return (
     <header ref={headerRef} className="sticky top-0 z-50 w-full">
       {/* Announcement Strip */}
-      <div className="bg-[#011B42] px-4 py-2 text-center text-[12.5px] font-medium text-sky-100">
+      <div className="bg-[#011B42] px-3 py-2 text-center text-[11.5px] font-medium text-sky-100 sm:px-4 sm:text-[12.5px]">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-4 gap-y-1">
           <span>Free pan-India shipping above ₹1,999</span>
           <span className="hidden text-sky-400/70 sm:inline" aria-hidden="true">|</span>
@@ -127,7 +168,7 @@ export function Header({ onSelectProduct }: HeaderProps) {
             : 'border-[#E1E9F4] bg-white/98 backdrop-blur-sm'
           }`}
       >
-        <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-[64px] max-w-7xl items-center justify-between gap-2 px-3 sm:h-[72px] sm:gap-4 sm:px-6 lg:px-8">
           {/* Brand Logo */}
           <a
             href="#top"
@@ -139,17 +180,17 @@ export function Header({ onSelectProduct }: HeaderProps) {
               alt="LayerLabs — Design, Print, Innovate"
               width={168}
               height={57}
-              className="logo-blend h-10 w-auto object-contain sm:h-11"
+              className="logo-blend h-8 w-auto object-contain sm:h-10 lg:h-11"
             />
           </a>
 
-          {/* Desktop Navigation */}
-          <nav aria-label="Primary navigation" className="hidden items-center gap-1 lg:flex">
+          {/* Desktop Navigation — single-line labels */}
+          <nav aria-label="Primary navigation" className="hidden items-center gap-0.5 lg:flex xl:gap-1">
             {NAV_LINKS.map((link) => (
               <a
                 key={link.href}
                 href={link.href}
-                className="relative rounded-lg px-3.5 py-2 text-[14.5px] font-medium text-[#062758] transition-colors hover:bg-[#EEF3FA] hover:text-[#0367D9]"
+                className="relative shrink-0 whitespace-nowrap rounded-lg px-2.5 py-2 text-[13.5px] font-medium text-[#062758] transition-colors hover:bg-[#EEF3FA] hover:text-[#0367D9] xl:px-3.5 xl:text-[14.5px]"
               >
                 {link.label}
               </a>
@@ -157,7 +198,7 @@ export function Header({ onSelectProduct }: HeaderProps) {
           </nav>
 
           {/* Right Actions */}
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-1 sm:gap-2">
             <button
               type="button"
               onClick={() => {
@@ -166,9 +207,9 @@ export function Header({ onSelectProduct }: HeaderProps) {
               }}
               aria-label="Search LayerLabs articles"
               aria-expanded={searchOpen}
-              className="flex h-11 w-11 items-center justify-center rounded-full text-[#062758] transition-colors hover:bg-[#EEF3FA] hover:text-[#0367D9]"
+              className="flex h-10 w-10 items-center justify-center rounded-full text-[#062758] transition-colors hover:bg-[#EEF3FA] hover:text-[#0367D9] sm:h-11 sm:w-11"
             >
-              <Search className="h-5 w-5" aria-hidden="true" />
+              <Search className="h-[18px] w-[18px] sm:h-5 sm:w-5" aria-hidden="true" />
             </button>
 
             <button
@@ -178,9 +219,9 @@ export function Header({ onSelectProduct }: HeaderProps) {
                 openWishlist();
               }}
               aria-label={`Open wishlist, ${wishlistIds.length} saved items`}
-              className="relative flex h-11 w-11 items-center justify-center rounded-full text-[#062758] transition-colors hover:bg-[#EEF3FA] hover:text-rose-600"
+              className="relative flex h-10 w-10 items-center justify-center rounded-full text-[#062758] transition-colors hover:bg-[#EEF3FA] hover:text-rose-600 sm:h-11 sm:w-11"
             >
-              <Heart className={`h-5 w-5 ${wishlistIds.length > 0 ? 'fill-rose-500 text-rose-500' : ''}`} aria-hidden="true" />
+              <Heart className={`h-[18px] w-[18px] sm:h-5 sm:w-5 ${wishlistIds.length > 0 ? 'fill-rose-500 text-rose-500' : ''}`} aria-hidden="true" />
               {wishlistIds.length > 0 && (
                 <span className="font-mono-spec absolute right-1 top-1 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">
                   {wishlistIds.length}
@@ -326,7 +367,7 @@ export function Header({ onSelectProduct }: HeaderProps) {
               type="button"
               onClick={openCart}
               aria-label={`Open shopping cart, ${itemCount} items`}
-              className="relative flex h-11 items-center gap-2 rounded-full bg-[#062758] px-3.5 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#0367D9] sm:px-4"
+              className="relative flex h-10 items-center gap-1.5 rounded-full bg-[#062758] px-3 text-[13px] font-semibold text-white transition-colors hover:bg-[#0367D9] sm:h-11 sm:gap-2 sm:px-4 sm:text-[13.5px]"
             >
               <ShoppingBag className="h-4 w-4" aria-hidden="true" />
               <span className="hidden sm:inline">Cart</span>
@@ -346,7 +387,7 @@ export function Header({ onSelectProduct }: HeaderProps) {
               onClick={() => setMobileOpen((v) => !v)}
               aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
               aria-expanded={mobileOpen}
-              className="flex h-11 w-11 items-center justify-center rounded-full text-[#062758] transition-colors hover:bg-[#EEF3FA] lg:hidden"
+              className="flex h-10 w-10 items-center justify-center rounded-full text-[#062758] transition-colors hover:bg-[#EEF3FA] sm:h-11 sm:w-11 lg:hidden"
             >
               {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
@@ -372,7 +413,13 @@ export function Header({ onSelectProduct }: HeaderProps) {
             className="border-b border-[#D5E0EE] bg-white shadow-[0_18px_36px_-18px_rgba(1,27,66,0.22)]"
           >
             <div className="mx-auto max-w-4xl px-4 py-4 sm:px-6">
-              <div className="flex items-center gap-3 rounded-xl border border-[#CBD8EA] bg-[#F7F9FC] px-4 py-2.5 focus-within:border-[#0367D9] focus-within:ring-2 focus-within:ring-[#0367D9]/20">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  submitSearchToShop();
+                }}
+                className="flex items-center gap-2 rounded-xl border border-[#CBD8EA] bg-[#F7F9FC] px-3.5 py-2 focus-within:border-[#0367D9] focus-within:ring-2 focus-within:ring-[#0367D9]/20"
+              >
                 <Search className="h-5 w-5 shrink-0 text-[#52698A]" aria-hidden="true" />
                 <label htmlFor="header-search-input" className="sr-only">
                   Search products
@@ -381,34 +428,113 @@ export function Header({ onSelectProduct }: HeaderProps) {
                   ref={searchInputRef}
                   id="header-search-input"
                   name="search"
-                  type="search"
+                  type="text"
+                  enterKeyHint="search"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search lamps, planters, desk organizers, lithophanes…"
-                  className="w-full bg-transparent text-[15px] text-[#011B42] placeholder:text-[#5C7394] focus-visible:outline-none"
+                  className="min-w-0 flex-1 bg-transparent py-1 text-[15px] text-[#011B42] placeholder:text-[#5C7394] focus-visible:outline-none"
                 />
-                {query && (
+                {(query || searchCategory !== 'all' || searchMaxPrice > 0 || searchInStockOnly || searchMaterial !== 'all') && (
                   <button
                     type="button"
-                    onClick={() => setQuery('')}
-                    className="rounded-md px-2 py-1 text-xs font-semibold text-[#52698A] hover:text-[#011B42]"
+                    onClick={resetSearchFilters}
+                    aria-label="Reset search text and filters"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-[12px] font-semibold text-[#52698A] hover:bg-[#E2EBF7] hover:text-[#011B42]"
                   >
-                    Clear
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">Clear</span>
                   </button>
                 )}
                 <button
+                  type="submit"
+                  className="shrink-0 rounded-lg bg-[#0367D9] px-3.5 py-1.5 text-[12.5px] font-semibold text-white hover:bg-[#0252B0]"
+                >
+                  Search
+                </button>
+                <button
                   type="button"
                   onClick={() => setSearchOpen(false)}
-                  aria-label="Close search"
-                  className="flex h-8 w-8 items-center justify-center rounded-full text-[#52698A] hover:bg-[#E2EBF7] hover:text-[#011B42]"
+                  aria-label="Close search panel"
+                  title="Close search"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#52698A] hover:bg-[#E2EBF7] hover:text-[#011B42]"
                 >
-                  <X className="h-4 w-4" />
+                  <X className="h-4 w-4" aria-hidden="true" />
                 </button>
+              </form>
+
+              {/* Search Filter Bar */}
+              <div className="mt-3 flex flex-wrap items-center gap-2 border-b border-[#E6EEF8] pb-3 text-[12.5px]">
+                <span className="inline-flex items-center gap-1 font-semibold text-[#062758]">
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-[#0367D9]" aria-hidden="true" />
+                  Filters:
+                </span>
+                <select
+                  aria-label="Filter by category"
+                  value={searchCategory}
+                  onChange={(e) => setSearchCategory(e.target.value as CategoryId)}
+                  className="h-8 rounded-full border border-[#CBD8EA] bg-white px-3 font-semibold text-[#062758]"
+                >
+                  {CATEGORIES.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Filter by material"
+                  value={searchMaterial}
+                  onChange={(e) => setSearchMaterial(e.target.value)}
+                  className="h-8 rounded-full border border-[#CBD8EA] bg-white px-3 font-semibold text-[#062758]"
+                >
+                  {materialOptions.map((m) => (
+                    <option key={m} value={m}>
+                      {m === 'all' ? 'Any Material' : m}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Filter by maximum price"
+                  value={searchMaxPrice}
+                  onChange={(e) => setSearchMaxPrice(Number(e.target.value))}
+                  className="h-8 rounded-full border border-[#CBD8EA] bg-white px-3 font-semibold text-[#062758]"
+                >
+                  <option value={0}>Any Price</option>
+                  <option value={800}>Under ₹800</option>
+                  <option value={1200}>Under ₹1,200</option>
+                  <option value={1600}>Under ₹1,600</option>
+                  <option value={2000}>Under ₹2,000</option>
+                </select>
+                <select
+                  aria-label="Sort search results"
+                  value={searchSort}
+                  onChange={(e) =>
+                    setSearchSort(e.target.value as 'featured' | 'price-asc' | 'price-desc' | 'rating')
+                  }
+                  className="h-8 rounded-full border border-[#CBD8EA] bg-white px-3 font-semibold text-[#062758]"
+                >
+                  <option value="featured">Featured</option>
+                  <option value="price-asc">Price: Low to High</option>
+                  <option value="price-desc">Price: High to Low</option>
+                  <option value="rating">Top Rated</option>
+                </select>
+                <label className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#CBD8EA] bg-white px-3 font-semibold text-[#062758]">
+                  <input
+                    type="checkbox"
+                    checked={searchInStockOnly}
+                    onChange={(e) => setSearchInStockOnly(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-[#0367D9]"
+                  />
+                  In stock only
+                </label>
+                <span className="font-mono-spec ml-auto text-[11.5px] font-semibold text-[#52698A]">
+                  {`${searchResults.length} ${searchResults.length === 1 ? 'result' : 'results'}`}
+                </span>
               </div>
 
-              <div className="mt-4 grid gap-2 sm:grid-cols-2">
+              <div className="mt-3 grid max-h-[50dvh] gap-2 overflow-y-auto sm:grid-cols-2">
                 {searchResults.length > 0 ? (
-                  searchResults.map((product) => (
+                  searchResults.slice(0, 8).map((product) => (
                     <button
                       key={product.id}
                       type="button"
@@ -429,15 +555,18 @@ export function Header({ onSelectProduct }: HeaderProps) {
                         <p className="truncate text-[14px] font-semibold text-[#011B42]">
                           {product.name}
                         </p>
-                        <p className="font-mono-spec text-[12.5px] text-[#0367D9]">
-                          {formatINR(product.price)}
+                        <p className="font-mono-spec flex items-baseline gap-2 whitespace-nowrap text-[12.5px] text-[#0367D9]">
+                          <span>{formatINR(product.price)}</span>{' '}
+                          <span className="font-sans text-[11px] text-[#52698A]">
+                            {product.categoryLabel}
+                          </span>
                         </p>
                       </div>
                     </button>
                   ))
                 ) : (
                   <p className="col-span-2 py-3 text-center text-sm text-[#52698A]">
-                    No catalog articles matched “{query}”. Try our{' '}
+                    No catalog articles matched your search/filters. Try our{' '}
                     <a
                       href="#custom-studio"
                       onClick={() => setSearchOpen(false)}

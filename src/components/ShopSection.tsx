@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowUpDown, Eye, Heart, ShoppingBag, Star } from 'lucide-react';
+import { ArrowUpDown, Eye, Heart, ShoppingBag, Star, X } from 'lucide-react';
 import {
   CATEGORIES,
   formatINR,
@@ -12,28 +12,55 @@ import { useStore } from './StoreContext';
 
 interface ShopSectionProps {
   onSelectProduct: (product: Product) => void;
+  activeCategory?: CategoryId;
+  onSelectCategory?: (category: CategoryId) => void;
+  searchQuery?: string;
+  onClearSearch?: () => void;
 }
 
 type SortOption = 'featured' | 'price-asc' | 'price-desc' | 'rating';
 
-export function ShopSection({ onSelectProduct }: ShopSectionProps) {
+export function ShopSection({
+  onSelectProduct,
+  activeCategory: controlledCategory,
+  onSelectCategory,
+  searchQuery = '',
+  onClearSearch,
+}: ShopSectionProps) {
   const { addItem } = useCart();
   const { products, isWishlisted, toggleWishlist } = useStore();
-  const [activeCategory, setActiveCategory] = useState<CategoryId>('all');
+  const [internalCategory, setInternalCategory] = useState<CategoryId>('all');
+  const activeCategory = controlledCategory ?? internalCategory;
+  const setActiveCategory = (cat: CategoryId) => {
+    if (onSelectCategory) onSelectCategory(cat);
+    else setInternalCategory(cat);
+  };
   const [sortBy, setSortBy] = useState<SortOption>('featured');
   const [selectedSwatches, setSelectedSwatches] = useState<Record<string, string>>({});
 
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+
   const filteredProducts = useMemo(() => {
-    const base =
+    let base =
       activeCategory === 'all'
         ? products
         : products.filter((p) => p.category === activeCategory);
+    if (normalizedQuery) {
+      base = base.filter(
+        (p) =>
+          p.name.toLowerCase().includes(normalizedQuery) ||
+          p.categoryLabel.toLowerCase().includes(normalizedQuery) ||
+          p.tagline.toLowerCase().includes(normalizedQuery) ||
+          p.material.toLowerCase().includes(normalizedQuery) ||
+          p.description.toLowerCase().includes(normalizedQuery)
+      );
+    }
     const list = [...base];
     if (sortBy === 'price-asc') list.sort((a, b) => a.price - b.price);
     else if (sortBy === 'price-desc') list.sort((a, b) => b.price - a.price);
     else if (sortBy === 'rating') list.sort((a, b) => b.rating - a.rating);
     return list;
-  }, [products, activeCategory, sortBy]);
+  }, [products, activeCategory, normalizedQuery, sortBy]);
 
   const handleQuickAdd = (product: Product) => {
     if (!product.inStock) return;
@@ -88,7 +115,7 @@ export function ShopSection({ onSelectProduct }: ShopSectionProps) {
         <div
           role="tablist"
           aria-label="Filter articles by category"
-          className="mt-8 flex flex-wrap gap-2 border-b border-[#DCE5F2] pb-5"
+          className="no-scrollbar mt-7 flex flex-nowrap gap-2 overflow-x-auto border-b border-[#DCE5F2] pb-3.5 sm:mt-8 sm:flex-wrap sm:overflow-visible sm:pb-5"
         >
           {CATEGORIES.map((cat) => {
             const active = activeCategory === cat.id;
@@ -103,7 +130,7 @@ export function ShopSection({ onSelectProduct }: ShopSectionProps) {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setActiveCategory(cat.id)}
-                className={`relative inline-flex min-h-[42px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold transition-colors ${active
+                className={`relative inline-flex min-h-[42px] shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 text-[13.5px] font-semibold transition-colors sm:text-[14px] ${active
                     ? 'text-white'
                     : 'border border-[#D5E0EE] bg-white text-[#062758] hover:border-[#0367D9] hover:text-[#0367D9]'
                   }`}
@@ -128,10 +155,61 @@ export function ShopSection({ onSelectProduct }: ShopSectionProps) {
           })}
         </div>
 
+        {/* Active Search Filter Pill */}
+        {normalizedQuery && (
+          <div className="mt-4 flex flex-wrap items-center gap-2 text-[13.5px] text-[#334A6B]">
+            <span>
+              Showing <strong className="font-mono-spec text-[#011B42]">{filteredProducts.length}</strong>{' '}
+              {filteredProducts.length === 1 ? 'result' : 'results'} for{' '}
+              <strong className="text-[#011B42]">“{searchQuery.trim()}”</strong>
+            </span>
+            {onClearSearch && (
+              <button
+                type="button"
+                onClick={onClearSearch}
+                className="inline-flex items-center gap-1 rounded-full border border-[#CBD8EA] bg-white px-3 py-1 text-[12px] font-semibold text-[#062758] transition-colors hover:border-[#0367D9] hover:text-[#0367D9]"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                Clear search
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Product Grid */}
+        {filteredProducts.length === 0 ? (
+          <div className="mt-10 rounded-3xl border border-dashed border-[#CBD8EA] bg-white px-6 py-14 text-center">
+            <p className="text-[17px] font-bold text-[#011B42]">
+              No matching articles found
+            </p>
+            <p className="mt-1.5 text-[14px] text-[#4C6485]">
+              Try clearing your search or switching back to all categories.
+            </p>
+            <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+              {onClearSearch && normalizedQuery && (
+                <button
+                  type="button"
+                  onClick={onClearSearch}
+                  className="inline-flex min-h-[42px] items-center rounded-full bg-[#062758] px-5 text-[13.5px] font-semibold text-white hover:bg-[#0367D9]"
+                >
+                  Clear search
+                </button>
+              )}
+              {activeCategory !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setActiveCategory('all')}
+                  className="inline-flex min-h-[42px] items-center rounded-full border border-[#CBD8EA] bg-white px-5 text-[13.5px] font-semibold text-[#062758] hover:border-[#0367D9]"
+                >
+                  Show all articles
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
         <motion.div
           layout
-          className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4"
+          className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3 xl:grid-cols-4"
         >
           <AnimatePresence mode="popLayout">
             {filteredProducts.map((product) => {
@@ -272,15 +350,15 @@ export function ShopSection({ onSelectProduct }: ShopSectionProps) {
                     {/* Price + Add to Cart */}
                     <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#E6EEF8] pt-3.5">
                       <div>
-                        <span className="font-mono-spec text-[18px] font-bold text-[#011B42]">
+                        <span className="font-mono-spec whitespace-nowrap text-[18px] font-bold text-[#011B42]">
                           {formatINR(product.price)}
                         </span>
                         {product.compareAtPrice && (
                           <div className="flex items-center gap-1.5">
-                            <span className="font-mono-spec text-[11.5px] text-[#647B9C] line-through">
+                            <span className="font-mono-spec whitespace-nowrap text-[11.5px] text-[#647B9C] line-through">
                               {formatINR(product.compareAtPrice)}
                             </span>
-                            <span className="text-[11px] font-semibold text-[#0D7A5F]">
+                            <span className="whitespace-nowrap text-[11px] font-semibold text-[#0D7A5F]">
                               −{savingsPct}%
                             </span>
                           </div>
@@ -303,6 +381,7 @@ export function ShopSection({ onSelectProduct }: ShopSectionProps) {
             })}
           </AnimatePresence>
         </motion.div>
+        )}
       </div>
     </section>
   );

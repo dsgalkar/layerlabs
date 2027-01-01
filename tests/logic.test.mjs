@@ -21,14 +21,20 @@ import {
   isValidIndianPhone,
 } from '../src/utils/pricing.ts';
 import {
+  buildOrdersCsv,
+  canSendOtp,
   DEFAULT_PROMOS,
+  DEMO_ADMIN_CREDENTIALS,
   evaluatePromoCode,
   formatCardNumber,
+  formatCountdown,
   formatExpiryInput,
+  getTodayDateKey,
   hashDemoPassword,
   isSafeImageUrl,
   isValidUpiId,
   luhnCheck,
+  OTP_COOLDOWN_MS,
   slugifyProductId,
   validateDemoCard,
   validateProductDraft,
@@ -138,22 +144,28 @@ test('STL parser: rejects single-point degenerate mesh', () => {
 });
 
 test('Pricing: minimum ₹299 floor and bulk discount tiers', () => {
-  const tiny = calculateCustomQuote({ volumeCm3: 2, materialId: 'pla-plus', layerId: '0.28', infillPct: 15, quantity: 1 });
+  const tiny = calculateCustomQuote({ volumeCm3: 2, materialId: 'pla', layerId: '0.28', infillPct: 15, quantity: 1 });
   assert.equal(tiny.unitPrice, 299);
   assert.equal(tiny.discountPct, 0);
 
-  const q4 = calculateCustomQuote({ volumeCm3: 100, materialId: 'pla-plus', layerId: '0.20', infillPct: 25, quantity: 4 });
+  const q4 = calculateCustomQuote({ volumeCm3: 100, materialId: 'pla', layerId: '0.20', infillPct: 25, quantity: 4 });
   assert.equal(q4.discountPct, 0);
 
-  const q5 = calculateCustomQuote({ volumeCm3: 100, materialId: 'pla-plus', layerId: '0.20', infillPct: 25, quantity: 5 });
+  const q5 = calculateCustomQuote({ volumeCm3: 100, materialId: 'pla', layerId: '0.20', infillPct: 25, quantity: 5 });
   assert.equal(q5.discountPct, 10);
 
   const q20 = calculateCustomQuote({ volumeCm3: 100, materialId: 'petg', layerId: '0.20', infillPct: 40, quantity: 20 });
   assert.equal(q20.discountPct, 18);
 
-  const q50 = calculateCustomQuote({ volumeCm3: 100, materialId: 'tough-resin', layerId: '0.12', infillPct: 100, quantity: 50 });
+  const q50 = calculateCustomQuote({ volumeCm3: 100, materialId: 'abs', layerId: '0.12', infillPct: 100, quantity: 50 });
   assert.equal(q50.discountPct, 25);
   assert.equal(q50.lineTotal, q50.discountedUnit * 50);
+
+  // Higher infill increases weight (grams) and per-unit price
+  const lowInfill = calculateCustomQuote({ volumeCm3: 100, materialId: 'pla', layerId: '0.20', infillPct: 15, quantity: 1 });
+  const highInfill = calculateCustomQuote({ volumeCm3: 100, materialId: 'pla', layerId: '0.20', infillPct: 100, quantity: 1 });
+  assert.ok(highInfill.estWeightGrams > lowInfill.estWeightGrams);
+  assert.ok(highInfill.unitPrice > lowInfill.unitPrice);
 });
 
 test('Pricing: handles NaN / negative / extreme inputs gracefully', () => {
@@ -213,6 +225,10 @@ test('Store helpers: promo evaluation respects active flag and minimum order', (
     { code: 'PAUSE5', discountPct: 5, minOrder: 0, active: false, description: 'paused' },
   ]);
   assert.equal(paused.ok, false);
+
+  const wrong = evaluatePromoCode('WRONGCODE', 2000, DEFAULT_PROMOS);
+  assert.equal(wrong.ok, false);
+  assert.ok(!/LAYER10|MRS10|BULK15/i.test(wrong.error ?? ''), 'Error must not leak valid promo codes');
 });
 
 test('Store helpers: product validation catches invalid prices and missing swatches', () => {
@@ -400,6 +416,22 @@ test('Server-side order total recomputation prevents client price tampering', ()
     catalogRows,
   });
   assert.equal(unknown.ok, false);
+
+  // Server enforces Custom Studio feature flag
+  const customBlocked = computeServerOrderTotal({
+    items: [{ id: 'custom-vase', quantity: 1, price: 830, isCustomPrint: true }],
+    catalogRows,
+    allowCustomPrints: false,
+  });
+  assert.equal(customBlocked.ok, false);
+
+  const customAllowed = computeServerOrderTotal({
+    items: [{ id: 'custom-vase', quantity: 1, price: 830, isCustomPrint: true }],
+    catalogRows,
+    allowCustomPrints: true,
+  });
+  assert.equal(customAllowed.ok, true);
+  assert.equal(customAllowed.subtotal, 830);
 });
 
 test('CORS headers allow configured Amplify Gen 3 origins and reject unlisted ones', () => {
@@ -418,4 +450,92 @@ test('CORS headers allow configured Amplify Gen 3 origins and reject unlisted on
     ALLOWED_ORIGINS: 'https://layerlabs.amplify.app',
   });
   assert.equal(blocked['Access-Control-Allow-Origin'], undefined);
+});
+
+test('OTP rate limiter enforces 3/day max, 30-minute cooldowns, and next-day reset', () => {
+  const baseNow = new Date(2027, 0, 1, 10, 0, 0).getTime();
+  const today = getTodayDateKey(baseNow);
+
+  // 1st OTP allowed instantly
+  const first = canSendOtp(undefined, baseNow);
+  assert.equal(first.allowed, true);
+  assert.equal(first.remainingToday, 3);
+
+  // Immediately after 1st: blocked with 30-min cooldown
+  const rec1 = { email: 'user@test.com', dateKey: today, sentTimestamps: [baseNow] };
+  const tooSoon1 = canSendOtp(rec1, baseNow + 60_000);
+  assert.equal(tooSoon1.allowed, false);
+  assert.equal(tooSoon1.reason, 'cooldown');
+  assert.equal(formatCountdown(tooSoon1.waitMs), '29:00');
+
+  // After 30 min: 2nd OTP allowed
+  const secondOk = canSendOtp(rec1, baseNow + OTP_COOLDOWN_MS);
+  assert.equal(secondOk.allowed, true);
+  assert.equal(secondOk.remainingToday, 2);
+
+  // After 2nd, 10 min later: blocked with 20-min cooldown
+  const rec2 = {
+    email: 'user@test.com',
+    dateKey: today,
+    sentTimestamps: [baseNow, baseNow + OTP_COOLDOWN_MS],
+  };
+  const tooSoon2 = canSendOtp(rec2, baseNow + OTP_COOLDOWN_MS + 10 * 60_000);
+  assert.equal(tooSoon2.allowed, false);
+  assert.equal(tooSoon2.reason, 'cooldown');
+  assert.equal(formatCountdown(tooSoon2.waitMs), '20:00');
+
+  // After 30 more min: 3rd OTP allowed
+  const thirdOk = canSendOtp(rec2, baseNow + 2 * OTP_COOLDOWN_MS);
+  assert.equal(thirdOk.allowed, true);
+  assert.equal(thirdOk.remainingToday, 1);
+
+  // After 3rd OTP same day: daily limit reached even 5 hours later
+  const rec3 = {
+    email: 'user@test.com',
+    dateKey: today,
+    sentTimestamps: [baseNow, baseNow + OTP_COOLDOWN_MS, baseNow + 2 * OTP_COOLDOWN_MS],
+  };
+  const blocked4th = canSendOtp(rec3, baseNow + 5 * 60 * 60_000);
+  assert.equal(blocked4th.allowed, false);
+  assert.equal(blocked4th.reason, 'daily_limit');
+  assert.equal(blocked4th.remainingToday, 0);
+
+  // Next calendar day: resets cleanly
+  const nextDay = new Date(2027, 0, 2, 10, 0, 0).getTime();
+  const reset = canSendOtp(rec3, nextDay);
+  assert.equal(reset.allowed, true);
+  assert.equal(reset.remainingToday, 3);
+});
+
+test('Default admin credentials and CSV formula injection protection', () => {
+  assert.equal(DEMO_ADMIN_CREDENTIALS.id, 'admin123');
+  assert.equal(DEMO_ADMIN_CREDENTIALS.password, 'admin123');
+
+  const csv = buildOrdersCsv([
+    {
+      id: 'LL-1',
+      customerName: '=CMD()',
+      customerEmail: 'a@b.com',
+      customerPhone: '9876543210',
+      address: 'Road 1',
+      city: 'Mumbai',
+      pincode: '400001',
+      items: [],
+      subtotal: 1000,
+      discount: 0,
+      shipping: 0,
+      total: 1000,
+      paymentMethod: 'upi',
+      paymentStatus: 'Paid (Demo)',
+      paymentRef: 'REF1',
+      status: 'Shipped',
+      courierName: 'Delhivery',
+      trackingNumber: 'DLV12345',
+      createdAt: '2027-01-01T00:00:00.000Z',
+      updatedAt: '2027-01-01T00:00:00.000Z',
+    },
+  ]);
+  assert.ok(csv.includes('"\'=CMD()"'), 'CSV must neutralize formula-starting cells');
+  assert.ok(csv.includes('"Delhivery"'));
+  assert.ok(csv.includes('"DLV12345"'));
 });

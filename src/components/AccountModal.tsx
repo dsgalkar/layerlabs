@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   CheckCircle2,
   Heart,
+  KeyRound,
   LogOut,
   MapPin,
   Package,
@@ -10,6 +11,7 @@ import {
   ShieldCheck,
   ShoppingBag,
   Trash2,
+  Truck,
   User,
   X,
 } from 'lucide-react';
@@ -17,7 +19,9 @@ import { useStore, type AccountTab } from './StoreContext';
 import { useCart } from './CartContext';
 import { formatINR } from './data/catalog';
 import { ACTIVE_ORDER_FLOW } from '../utils/store';
-import { isValidIndianPhone, PINCODE_REGEX } from '../utils/pricing';
+import { maskEmail, maskPhone } from '../utils/security';
+import { PINCODE_REGEX } from '../utils/pricing';
+import { PhoneInput, isValidPhoneNumber } from './PhoneInput';
 
 const STATUS_BADGE: Record<string, string> = {
   Confirmed: 'bg-[#EDF5FF] text-[#0367D9] border-[#B8D7FF]',
@@ -43,6 +47,8 @@ export function AccountModal() {
     saveAddress,
     removeAddress,
     updateProfile,
+    changePassword,
+    openAuth,
     logout,
     openAdmin,
   } = useStore();
@@ -52,6 +58,13 @@ export function AccountModal() {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [profileErr, setProfileErr] = useState('');
+
+  // Change password state
+  const [curPwd, setCurPwd] = useState('');
+  const [newPwd, setNewPwd] = useState('');
+  const [confPwd, setConfPwd] = useState('');
+  const [pwdErr, setPwdErr] = useState('');
+  const [pwdOk, setPwdOk] = useState('');
 
   // Address form state
   const [addrLabel, setAddrLabel] = useState('Home');
@@ -94,14 +107,33 @@ export function AccountModal() {
     setProfileErr(res.ok ? '' : (res.error ?? 'Could not update profile.'));
   };
 
+  const handleChangePwd = (e: FormEvent) => {
+    e.preventDefault();
+    setPwdOk('');
+    if (newPwd !== confPwd) {
+      setPwdErr('New passwords do not match.');
+      return;
+    }
+    const res = changePassword(curPwd, newPwd);
+    if (!res.ok) {
+      setPwdErr(res.error ?? 'Could not change password.');
+      return;
+    }
+    setPwdErr('');
+    setCurPwd('');
+    setNewPwd('');
+    setConfPwd('');
+    setPwdOk('Password updated successfully.');
+  };
+
   const handleAddAddress = (e: FormEvent) => {
     e.preventDefault();
     if (!addrLabel.trim() || !addrName.trim() || !addrLine.trim() || !addrCity.trim()) {
       setAddrErr('Fill in label, recipient name, street address, and city.');
       return;
     }
-    if (!isValidIndianPhone(addrPhone)) {
-      setAddrErr('Enter a valid 10-digit Indian phone number.');
+    if (!isValidPhoneNumber(addrPhone)) {
+      setAddrErr('Enter a valid phone number with country code.');
       return;
     }
     if (!PINCODE_REGEX.test(addrPin.trim())) {
@@ -134,7 +166,7 @@ export function AccountModal() {
     <AnimatePresence>
       {accountOpen && currentUser && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="account-modal-title"
@@ -152,7 +184,7 @@ export function AccountModal() {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 10 }}
             transition={{ duration: 0.2 }}
-            className="overscroll-contain relative z-10 flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl bg-white shadow-[0_32px_80px_-20px_rgba(1,27,66,0.45)]"
+            className="overscroll-contain relative z-10 flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl bg-white shadow-[0_32px_80px_-20px_rgba(1,27,66,0.45)]"
           >
             {/* Header */}
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#DCE5F2] bg-[#F7F9FC] px-6 py-4">
@@ -175,7 +207,7 @@ export function AccountModal() {
                       {currentUser.role === 'admin' ? 'Admin' : 'Customer'}
                     </span>
                   </div>
-                  <p className="text-[13px] text-[#52698A]">{currentUser.email}</p>
+                  <p className="text-[13px] text-[#52698A]">{maskEmail(currentUser.email)}</p>
                 </div>
               </div>
 
@@ -335,6 +367,29 @@ export function AccountModal() {
                             </div>
                           )}
 
+                          {/* Dispatch & Tracking Info (when updated by Admin) */}
+                          {(order.courierName || order.trackingNumber || order.estimatedDelivery || order.dispatchNote) && (
+                            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border border-[#C6D8EF] bg-[#F2F7FE] px-3.5 py-2.5 text-[12.5px] text-[#062758]">
+                              <span className="inline-flex items-center gap-1.5 font-semibold text-[#0367D9]">
+                                <Truck className="h-4 w-4" aria-hidden="true" />
+                                {order.courierName || 'Courier Assigned'}
+                              </span>
+                              {order.trackingNumber && (
+                                <span className="font-mono-spec font-semibold">
+                                  AWB: {order.trackingNumber}
+                                </span>
+                              )}
+                              {order.estimatedDelivery && (
+                                <span>ETA: <strong>{order.estimatedDelivery}</strong></span>
+                              )}
+                              {order.dispatchNote && (
+                                <span className="w-full text-[12px] text-[#4C6485]">
+                                  Note: {order.dispatchNote}
+                                </span>
+                              )}
+                            </div>
+                          )}
+
                           {/* Items */}
                           <ul className="mt-4 space-y-2">
                             {order.items.map((item, idx) => (
@@ -357,6 +412,7 @@ export function AccountModal() {
                                       {item.name} × {item.quantity}
                                     </p>
                                     <p className="truncate text-[11.5px] text-[#52698A]">
+                                      {item.material ? `${item.material} • ` : ''}
                                       {item.swatchName ?? item.customSpecsSummary ?? 'Standard finish'}
                                       {item.customText ? ` • “${item.customText}”` : ''}
                                     </p>
@@ -495,12 +551,12 @@ export function AccountModal() {
                         <label htmlFor="sa-phone" className="block text-[12px] font-semibold text-[#062758]">
                           Phone
                         </label>
-                        <input
+                        <PhoneInput
                           id="sa-phone"
                           value={addrPhone}
-                          onChange={(e) => setAddrPhone(e.target.value)}
-                          placeholder="+91 98XXXXXX…"
-                          className="mt-1 w-full rounded-xl border border-[#CBD8EA] bg-white px-3 py-2 text-[13.5px]"
+                          onChange={setAddrPhone}
+                          placeholder="9876543210"
+                          className="mt-1 bg-white"
                         />
                       </div>
                       <div>
@@ -585,7 +641,7 @@ export function AccountModal() {
                           <p className="mt-0.5 text-[13px] text-[#4C6485]">
                             {a.address}, {a.city} — <span className="font-mono-spec">{a.pincode}</span>
                           </p>
-                          <p className="font-mono-spec mt-1 text-[12px] text-[#52698A]">{a.phone}</p>
+                          <p className="font-mono-spec mt-1 text-[12px] text-[#52698A]">{maskPhone(a.phone)}</p>
                         </div>
                       ))}
                     </div>
@@ -594,52 +650,52 @@ export function AccountModal() {
               )}
 
               {accountTab === 'profile' && (
-                <form onSubmit={handleSaveProfile} className="max-w-md space-y-4" noValidate>
-                  <div>
-                    <label htmlFor="pf-name" className="block text-[13px] font-semibold text-[#062758]">
-                      Display Name
-                    </label>
-                    <input
-                      id="pf-name"
-                      type="text"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      className="mt-1 w-full rounded-xl border border-[#CBD8EA] bg-[#F7F9FC] px-3.5 py-2.5 text-[14px] focus-visible:border-[#0367D9] focus-visible:bg-white focus-visible:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="pf-email" className="block text-[13px] font-semibold text-[#062758]">
-                      Email Address
-                    </label>
-                    <input
-                      id="pf-email"
-                      type="email"
-                      value={currentUser.email}
-                      disabled
-                      className="mt-1 w-full cursor-not-allowed rounded-xl border border-[#DCE5F2] bg-[#EEF3FA] px-3.5 py-2.5 text-[14px] text-[#52698A]"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="pf-phone" className="block text-[13px] font-semibold text-[#062758]">
-                      Phone Number
-                    </label>
-                    <input
-                      id="pf-phone"
-                      type="tel"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="+91 98XXXXXX…"
-                      className="mt-1 w-full rounded-xl border border-[#CBD8EA] bg-[#F7F9FC] px-3.5 py-2.5 text-[14px] focus-visible:border-[#0367D9] focus-visible:bg-white focus-visible:outline-none"
-                    />
-                  </div>
+                <div className="grid gap-8 md:grid-cols-2">
+                  <form onSubmit={handleSaveProfile} className="space-y-4" noValidate>
+                    <h3 className="text-[16px] font-bold text-[#011B42]">Profile Details</h3>
+                    <div>
+                      <label htmlFor="pf-name" className="block text-[13px] font-semibold text-[#062758]">
+                        Display Name
+                      </label>
+                      <input
+                        id="pf-name"
+                        type="text"
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-[#CBD8EA] bg-[#F7F9FC] px-3.5 py-2.5 text-[14px] focus-visible:border-[#0367D9] focus-visible:bg-white focus-visible:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="pf-email" className="block text-[13px] font-semibold text-[#062758]">
+                        Email Address
+                      </label>
+                      <input
+                        id="pf-email"
+                        type="email"
+                        value={currentUser.email}
+                        disabled
+                        className="mt-1 w-full cursor-not-allowed rounded-xl border border-[#DCE5F2] bg-[#EEF3FA] px-3.5 py-2.5 text-[14px] text-[#52698A]"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="pf-phone" className="block text-[13px] font-semibold text-[#062758]">
+                        Phone Number
+                      </label>
+                      <PhoneInput
+                        id="pf-phone"
+                        value={phone}
+                        onChange={setPhone}
+                        placeholder="9876543210"
+                        className="mt-1"
+                      />
+                    </div>
 
-                  {profileErr && (
-                    <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-[12.5px] font-medium text-[#B91C1C]">
-                      {profileErr}
-                    </p>
-                  )}
+                    {profileErr && (
+                      <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-[12.5px] font-medium text-[#B91C1C]">
+                        {profileErr}
+                      </p>
+                    )}
 
-                  <div className="flex items-center gap-3 pt-1">
                     <button
                       type="submit"
                       className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#062758] px-6 text-[14px] font-semibold text-white hover:bg-[#0367D9]"
@@ -647,8 +703,86 @@ export function AccountModal() {
                       <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                       Save Changes
                     </button>
-                  </div>
-                </form>
+                  </form>
+
+                  <form
+                    onSubmit={handleChangePwd}
+                    className="space-y-4 rounded-2xl border border-[#DCE5F2] bg-[#F7F9FC] p-5"
+                    noValidate
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="flex items-center gap-2 text-[16px] font-bold text-[#011B42]">
+                        <KeyRound className="h-4 w-4 text-[#0367D9]" aria-hidden="true" />
+                        Change Password
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          closeAccount();
+                          openAuth('forgot');
+                        }}
+                        className="text-[12px] font-semibold text-[#0367D9] hover:underline"
+                      >
+                        Forgot via OTP?
+                      </button>
+                    </div>
+                    <div>
+                      <label htmlFor="pf-cur-pwd" className="block text-[12.5px] font-semibold text-[#062758]">
+                        Current Password
+                      </label>
+                      <input
+                        id="pf-cur-pwd"
+                        type="password"
+                        autoComplete="current-password"
+                        value={curPwd}
+                        onChange={(e) => setCurPwd(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-[#CBD8EA] bg-white px-3.5 py-2.5 text-[14px]"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="pf-new-pwd" className="block text-[12.5px] font-semibold text-[#062758]">
+                        New Password (min 8 chars)
+                      </label>
+                      <input
+                        id="pf-new-pwd"
+                        type="password"
+                        autoComplete="new-password"
+                        value={newPwd}
+                        onChange={(e) => setNewPwd(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-[#CBD8EA] bg-white px-3.5 py-2.5 text-[14px]"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="pf-conf-pwd" className="block text-[12.5px] font-semibold text-[#062758]">
+                        Confirm New Password
+                      </label>
+                      <input
+                        id="pf-conf-pwd"
+                        type="password"
+                        autoComplete="new-password"
+                        value={confPwd}
+                        onChange={(e) => setConfPwd(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-[#CBD8EA] bg-white px-3.5 py-2.5 text-[14px]"
+                      />
+                    </div>
+                    {pwdErr && (
+                      <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-[12.5px] font-medium text-[#B91C1C]">
+                        {pwdErr}
+                      </p>
+                    )}
+                    {pwdOk && (
+                      <p className="rounded-lg bg-emerald-50 px-3 py-2 text-[12.5px] font-medium text-[#0D7A5F]">
+                        {pwdOk}
+                      </p>
+                    )}
+                    <button
+                      type="submit"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[#0367D9] px-5 text-[14px] font-semibold text-white hover:bg-[#0252B0]"
+                    >
+                      Update Password
+                    </button>
+                  </form>
+                </div>
               )}
             </div>
           </motion.div>

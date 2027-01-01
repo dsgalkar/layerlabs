@@ -18,7 +18,7 @@ const STEPS = [
     icon: Box,
     step: '3',
     title: 'Precision Production',
-    desc: 'Enclosed CoreXY and resin printers at MRS Solutions manufacture your order at 0.12–0.20 mm resolution.',
+    desc: 'Enclosed CoreXY printers at MRS Solutions manufacture your order at 0.12–0.20 mm resolution.',
   },
   {
     icon: CheckCircle2,
@@ -59,7 +59,7 @@ export function ProcessSection() {
                     <Icon className="h-6 w-6" aria-hidden="true" />
                   </div>
                   <span className="font-mono-spec text-[13px] font-bold text-[#647B9C]">
-                    Step {item.step}
+                    {`Step ${item.step}`}
                   </span>
                 </div>
                 <h3 className="mt-5 text-[18.5px] font-bold text-[#011B42]">{item.title}</h3>

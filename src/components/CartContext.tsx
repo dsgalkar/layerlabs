@@ -1,13 +1,22 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE } from './data/catalog';
+import { FREE_SHIPPING_THRESHOLD, MATERIALS, STANDARD_SHIPPING_FEE } from './data/catalog';
 import { evaluatePromoCode } from '../utils/store';
 import { useStore } from './StoreContext';
+
+export function inferMaterialId(raw?: string): 'pla' | 'abs' | 'petg' {
+  const text = (raw ?? '').toLowerCase();
+  if (text.includes('abs')) return 'abs';
+  if (text.includes('petg')) return 'petg';
+  return 'pla';
+}
 
 export interface CartItem {
   cartKey: string;
   id: string;
   name: string;
   price: number;
+  basePrice?: number;
+  material?: string;
   quantity: number;
   image?: string;
   swatchName?: string;
@@ -32,6 +41,7 @@ interface CartContextValue {
   closeCart: () => void;
   addItem: (item: Omit<CartItem, 'cartKey'>) => void;
   updateQuantity: (cartKey: string, delta: number) => void;
+  updateItemMaterial: (cartKey: string, materialId: string) => void;
   removeItem: (cartKey: string) => void;
   clearCart: () => void;
   promoCode: string;
@@ -84,7 +94,7 @@ function loadSafeCart(): CartItem[] {
 }
 
 export function CartProvider({ children }: { children: ReactNode }) {
-  const { promoCodes, notify } = useStore();
+  const { products, promoCodes, notify } = useStore();
   const [items, setItems] = useState<CartItem[]>(loadSafeCart);
   const [isOpen, setIsOpen] = useState(false);
   const [promoCode, setPromoCode] = useState('');
@@ -127,9 +137,24 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const addItem = useCallback(
     (incoming: Omit<CartItem, 'cartKey'>) => {
       const safeQty = Math.min(MAX_ITEM_QTY, Math.max(1, Math.round(incoming.quantity || 1)));
+      const catalogProduct = products.find((p) => p.id === incoming.id);
+      const inferredMatId = inferMaterialId(incoming.material ?? incoming.customSpecs?.material ?? catalogProduct?.material);
+      const matLabel = MATERIALS.find((m) => m.id === inferredMatId)?.shortLabel ?? 'PLA';
+      const basePrice = incoming.basePrice ?? incoming.price;
+
       const key = incoming.isCustomPrint
-        ? `${incoming.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
-        : `${incoming.id}__${incoming.swatchName ?? 'default'}__${(incoming.customText ?? '').trim().toLowerCase()}`;
+        ? [
+            'custom',
+            incoming.name.trim().toLowerCase(),
+            incoming.swatchName ?? 'default',
+            incoming.customSpecs?.sourceLabel ?? '',
+            matLabel.toLowerCase(),
+            incoming.customSpecs?.dimensions ?? '',
+            incoming.customSpecs?.layerHeight ?? '',
+            String(incoming.customSpecs?.infill ?? ''),
+            (incoming.customSpecs?.notes ?? '').trim().toLowerCase(),
+          ].join('__')
+        : `${incoming.id}__${incoming.swatchName ?? 'default'}__${matLabel.toLowerCase()}__${(incoming.customText ?? '').trim().toLowerCase()}`;
 
       setItems((prev) => {
         const existingIdx = prev.findIndex((x) => x.cartKey === key);
@@ -141,11 +166,80 @@ export function CartProvider({ children }: { children: ReactNode }) {
           };
           return next;
         }
-        return [...prev, { ...incoming, quantity: safeQty, cartKey: key }];
+        return [
+          ...prev,
+          { ...incoming, basePrice, material: matLabel, quantity: safeQty, cartKey: key },
+        ];
       });
-      notify(`Added “${incoming.name}” to cart`);
+      notify(`Added “${incoming.name}” (${matLabel}) to cart`);
     },
-    [notify]
+    [products, notify]
+  );
+
+  const updateItemMaterial = useCallback(
+    (cartKey: string, materialId: string) => {
+      const nextMat = MATERIALS.find((m) => m.id === materialId);
+      if (!nextMat) return;
+
+      setItems((prev) => {
+        const idx = prev.findIndex((x) => x.cartKey === cartKey);
+        if (idx < 0) return prev;
+        const item = prev[idx];
+        const currentMatId = inferMaterialId(item.material ?? item.customSpecs?.material);
+        if (currentMatId === nextMat.id) return prev;
+
+        const catalogProduct = products.find((p) => p.id === item.id);
+        const baseMatId = inferMaterialId(catalogProduct?.material ?? item.material ?? item.customSpecs?.material);
+        const baseMat = MATERIALS.find((m) => m.id === baseMatId) ?? MATERIALS[0];
+        const weightGrams = catalogProduct?.weightGrams ?? 0;
+        const basePrice = item.basePrice ?? item.price;
+        const priceDelta = Math.round((nextMat.pricePerGram - baseMat.pricePerGram) * weightGrams);
+        const nextPrice = Math.max(1, basePrice + priceDelta);
+
+        const nextKey = item.isCustomPrint
+          ? [
+              'custom',
+              item.name.trim().toLowerCase(),
+              item.swatchName ?? 'default',
+              item.customSpecs?.sourceLabel ?? '',
+              nextMat.shortLabel.toLowerCase(),
+              item.customSpecs?.dimensions ?? '',
+              item.customSpecs?.layerHeight ?? '',
+              String(item.customSpecs?.infill ?? ''),
+              (item.customSpecs?.notes ?? '').trim().toLowerCase(),
+            ].join('__')
+          : `${item.id}__${item.swatchName ?? 'default'}__${nextMat.shortLabel.toLowerCase()}__${(item.customText ?? '').trim().toLowerCase()}`;
+
+        const updatedItem: CartItem = {
+          ...item,
+          cartKey: nextKey,
+          basePrice,
+          material: nextMat.shortLabel,
+          price: nextPrice,
+          customSpecs: item.customSpecs
+            ? { ...item.customSpecs, material: nextMat.name }
+            : undefined,
+        };
+
+        // Merge if another line already exists with the exact same product + swatch + material + text
+        const dupIdx = prev.findIndex((x, i) => i !== idx && x.cartKey === nextKey);
+        if (dupIdx >= 0) {
+          const next = prev.filter((_, i) => i !== idx);
+          const targetIdx = dupIdx > idx ? dupIdx - 1 : dupIdx;
+          next[targetIdx] = {
+            ...next[targetIdx],
+            quantity: Math.min(MAX_ITEM_QTY, next[targetIdx].quantity + item.quantity),
+          };
+          return next;
+        }
+
+        const next = [...prev];
+        next[idx] = updatedItem;
+        return next;
+      });
+      notify(`Switched material to ${nextMat.shortLabel}`);
+    },
+    [products, notify]
   );
 
   const updateQuantity = useCallback((cartKey: string, delta: number) => {
@@ -182,7 +276,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       } else {
         setPromoApplied(false);
         setPromoCode('');
-        setPromoError(result.error ?? 'Code not recognized.');
+        setPromoError(result.error ?? 'Invalid or expired promo code.');
       }
     },
     [notify, promoCodes, subtotalRaw]
@@ -215,6 +309,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       closeCart: () => setIsOpen(false),
       addItem,
       updateQuantity,
+      updateItemMaterial,
       removeItem,
       clearCart,
       promoCode,
@@ -241,6 +336,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     promoCodes,
     addItem,
     updateQuantity,
+    updateItemMaterial,
     removeItem,
     clearCart,
     applyPromo,

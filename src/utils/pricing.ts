@@ -27,9 +27,9 @@ export function calculateCustomQuote(input: QuoteInput): QuoteOutput {
   const safeInfill = Math.min(100, Math.max(15, Number.isFinite(input.infillPct) ? input.infillPct : 25));
   const safeQty = Math.min(500, Math.max(1, Math.round(Number.isFinite(input.quantity) ? input.quantity : 1)));
 
-  const infillFactor = 0.72 + (safeInfill / 100) * 0.65;
-  const setupFee = material.id === 'tough-resin' ? 240 : 120;
-  const rawUnit = setupFee + safeVol * material.pricePerCm3 * infillFactor * layer.multiplier;
+  const estWeightGrams = Math.max(1, Math.round(safeVol * (0.45 + (safeInfill / 100) * 0.78)));
+  const setupFee = 120;
+  const rawUnit = setupFee + estWeightGrams * material.pricePerGram * layer.multiplier;
   const unitPrice = Math.max(299, Math.round(rawUnit / 10) * 10);
 
   let discountPct = 0;
@@ -47,7 +47,7 @@ export function calculateCustomQuote(input: QuoteInput): QuoteOutput {
     discountPct,
     lineTotal,
     leadTimeLabel: `${leadDays}–${leadDays + 2} business days`,
-    estWeightGrams: Math.round(safeVol * (0.45 + (safeInfill / 100) * 0.78)),
+    estWeightGrams,
   };
 }
 

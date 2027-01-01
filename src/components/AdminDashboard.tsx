@@ -5,17 +5,21 @@ import {
   BarChart3,
   Check,
   Copy,
+  Download,
   Edit3,
   ImagePlus,
+  KeyRound,
   LogOut,
   Package,
   Plus,
   RotateCcw,
   Search,
+  Settings,
   ShieldCheck,
   ShoppingBag,
   Tag,
   Trash2,
+  Truck,
   Users,
   X,
 } from 'lucide-react';
@@ -28,14 +32,17 @@ import {
   type Product,
 } from './data/catalog';
 import {
+  buildOrdersCsv,
+  DEMO_ADMIN_CREDENTIALS,
   isSafeImageUrl,
   ORDER_STATUSES,
   STUDIO_IMAGE_PRESETS,
   type OrderStatus,
   type ProductDraft,
+  type PromoCodeRecord,
 } from '../utils/store';
 
-type AdminTab = 'overview' | 'articles' | 'orders' | 'customers' | 'promos';
+type AdminTab = 'overview' | 'articles' | 'orders' | 'customers' | 'promos' | 'settings';
 
 const ARTICLE_CATEGORIES = CATEGORIES.filter(
   (c): c is { id: Exclude<CategoryId, 'all'>; label: string; description: string } => c.id !== 'all'
@@ -92,12 +99,15 @@ export function AdminDashboard() {
     toggleProductStock,
     orders,
     updateOrderStatus,
+    updateOrderDispatch,
     deleteOrder,
     users,
     promoCodes,
     addPromoCode,
+    updatePromoCode,
     togglePromoCode,
     deletePromoCode,
+    changePassword,
     resetDemoData,
   } = useStore();
 
@@ -122,11 +132,26 @@ export function AdminDashboard() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Promo form state
+  const [editingPromoCode, setEditingPromoCode] = useState<string | null>(null);
   const [newPromoCode, setNewPromoCode] = useState('');
   const [newPromoPct, setNewPromoPct] = useState('15');
   const [newPromoMin, setNewPromoMin] = useState('0');
   const [newPromoDesc, setNewPromoDesc] = useState('');
+  const [promoActive, setPromoActive] = useState(true);
   const [promoErr, setPromoErr] = useState('');
+
+  // Dispatch draft state per expanded order
+  const [dispatchCourier, setDispatchCourier] = useState('');
+  const [dispatchTracking, setDispatchTracking] = useState('');
+  const [dispatchEta, setDispatchEta] = useState('');
+  const [dispatchNote, setDispatchNote] = useState('');
+
+  // Admin password change state
+  const [curPass, setCurPass] = useState('');
+  const [nextPass, setNextPass] = useState('');
+  const [confirmPass, setConfirmPass] = useState('');
+  const [passErr, setPassErr] = useState('');
+  const [passOk, setPassOk] = useState('');
 
   useEffect(() => {
     if (!adminOpen) return;
@@ -290,21 +315,67 @@ export function AdminDashboard() {
 
   const handleCreatePromo = (e: FormEvent) => {
     e.preventDefault();
-    const res = addPromoCode({
+    const payload: PromoCodeRecord = {
       code: newPromoCode,
       discountPct: Number(newPromoPct),
       minOrder: Number(newPromoMin) || 0,
-      active: true,
+      active: promoActive,
       description: newPromoDesc.trim() || `${newPromoPct}% off LayerLabs order`,
-    });
+    };
+    const res = editingPromoCode
+      ? updatePromoCode(editingPromoCode, payload)
+      : addPromoCode(payload);
     if (!res.ok) {
-      setPromoErr(res.error ?? 'Could not create promo code.');
+      setPromoErr(res.error ?? 'Could not save promo code.');
       return;
     }
     setPromoErr('');
+    setEditingPromoCode(null);
     setNewPromoCode('');
+    setNewPromoPct('15');
     setNewPromoDesc('');
     setNewPromoMin('0');
+    setPromoActive(true);
+  };
+
+  const startEditPromo = (p: PromoCodeRecord) => {
+    setEditingPromoCode(p.code);
+    setNewPromoCode(p.code);
+    setNewPromoPct(String(p.discountPct));
+    setNewPromoMin(String(p.minOrder));
+    setNewPromoDesc(p.description);
+    setPromoActive(p.active);
+    setPromoErr('');
+  };
+
+  const handleExportOrdersCsv = () => {
+    const csv = buildOrdersCsv(filteredOrders);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `layerlabs-orders-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleChangeAdminPassword = (e: FormEvent) => {
+    e.preventDefault();
+    setPassOk('');
+    if (nextPass !== confirmPass) {
+      setPassErr('New passwords do not match.');
+      return;
+    }
+    const res = changePassword(curPass, nextPass);
+    if (!res.ok) {
+      setPassErr(res.error ?? 'Could not update password.');
+      return;
+    }
+    setPassErr('');
+    setCurPass('');
+    setNextPass('');
+    setConfirmPass('');
+    setPassOk('Admin password updated. Use your new password next time you sign in.');
   };
 
   const navItems: { id: AdminTab; label: string; icon: typeof BarChart3; count?: number }[] = [
@@ -313,6 +384,7 @@ export function AdminDashboard() {
     { id: 'orders', label: 'Orders', icon: Package, count: orders.length },
     { id: 'customers', label: 'Customers', icon: Users, count: users.length },
     { id: 'promos', label: 'Promo Codes', icon: Tag, count: promoCodes.length },
+    { id: 'settings', label: 'Security', icon: Settings },
   ];
 
   // Strict RBAC guard
@@ -807,6 +879,15 @@ export function AdminDashboard() {
                         </option>
                       ))}
                     </select>
+                    <button
+                      type="button"
+                      onClick={handleExportOrdersCsv}
+                      disabled={filteredOrders.length === 0}
+                      className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-[#CBD8EA] bg-white px-4 text-[13.5px] font-semibold text-[#062758] transition-colors hover:border-[#0367D9] hover:text-[#0367D9] disabled:opacity-50"
+                    >
+                      <Download className="h-4 w-4" aria-hidden="true" />
+                      <span>Export CSV</span>
+                    </button>
                   </div>
 
                   <div className="space-y-3">
@@ -855,10 +936,20 @@ export function AdminDashboard() {
                               </select>
                               <button
                                 type="button"
-                                onClick={() => setExpandedOrderId(expanded ? null : order.id)}
+                                onClick={() => {
+                                  if (expanded) {
+                                    setExpandedOrderId(null);
+                                  } else {
+                                    setExpandedOrderId(order.id);
+                                    setDispatchCourier(order.courierName ?? '');
+                                    setDispatchTracking(order.trackingNumber ?? '');
+                                    setDispatchEta(order.estimatedDelivery ?? '');
+                                    setDispatchNote(order.dispatchNote ?? '');
+                                  }
+                                }}
                                 className="h-9 rounded-lg border border-[#DCE5F2] px-3 text-[12.5px] font-semibold text-[#062758] hover:border-[#0367D9]"
                               >
-                                {expanded ? 'Hide Details' : 'Details'}
+                                {expanded ? 'Hide Details' : 'Dispatch / Details'}
                               </button>
                               {confirmDeleteOrderId === order.id ? (
                                 <div className="flex items-center gap-1 rounded-lg bg-rose-50 px-2 py-1">
@@ -921,6 +1012,7 @@ export function AdminDashboard() {
                                     >
                                       <span>
                                         {item.name} × {item.quantity}
+                                        {item.material ? ` (${item.material})` : ''}
                                         {item.customText ? ` (“${item.customText}”)` : ''}
                                       </span>
                                       <span className="font-mono-spec font-semibold text-[#011B42]">
@@ -929,6 +1021,65 @@ export function AdminDashboard() {
                                     </li>
                                   ))}
                                 </ul>
+                              </div>
+
+                              {/* Seller Hub Dispatch & Tracking Editor */}
+                              <div className="md:col-span-2 rounded-xl border border-[#C6D8EF] bg-[#F2F7FE] p-4">
+                                <p className="flex items-center gap-1.5 text-[13px] font-bold text-[#011B42]">
+                                  <Truck className="h-4 w-4 text-[#0367D9]" aria-hidden="true" />
+                                  Dispatch &amp; Courier Tracking
+                                </p>
+                                <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                                  <input
+                                    type="text"
+                                    aria-label="Courier name"
+                                    value={dispatchCourier}
+                                    onChange={(e) => setDispatchCourier(e.target.value)}
+                                    placeholder="Courier (e.g. Delhivery)"
+                                    className="rounded-lg border border-[#CBD8EA] bg-white px-3 py-2 text-[13px]"
+                                  />
+                                  <input
+                                    type="text"
+                                    aria-label="Tracking or AWB number"
+                                    value={dispatchTracking}
+                                    onChange={(e) => setDispatchTracking(e.target.value)}
+                                    placeholder="Tracking / AWB #"
+                                    className="font-mono-spec rounded-lg border border-[#CBD8EA] bg-white px-3 py-2 text-[13px]"
+                                  />
+                                  <input
+                                    type="text"
+                                    aria-label="Estimated delivery date"
+                                    value={dispatchEta}
+                                    onChange={(e) => setDispatchEta(e.target.value)}
+                                    placeholder="Est. delivery (e.g. 5 Jan)"
+                                    className="rounded-lg border border-[#CBD8EA] bg-white px-3 py-2 text-[13px]"
+                                  />
+                                  <input
+                                    type="text"
+                                    aria-label="Dispatch note"
+                                    value={dispatchNote}
+                                    onChange={(e) => setDispatchNote(e.target.value)}
+                                    placeholder="Internal / buyer note"
+                                    className="rounded-lg border border-[#CBD8EA] bg-white px-3 py-2 text-[13px]"
+                                  />
+                                </div>
+                                <div className="mt-3 flex justify-end">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updateOrderDispatch(order.id, {
+                                        courierName: dispatchCourier,
+                                        trackingNumber: dispatchTracking,
+                                        estimatedDelivery: dispatchEta,
+                                        dispatchNote,
+                                      })
+                                    }
+                                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#0367D9] px-4 text-[12.5px] font-semibold text-white hover:bg-[#0252B0]"
+                                  >
+                                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                                    Save Dispatch Info
+                                  </button>
+                                </div>
                               </div>
                             </div>
                           )}
@@ -1013,7 +1164,9 @@ export function AdminDashboard() {
                     className="space-y-3.5 rounded-2xl border border-[#DCE5F2] bg-white p-5 shadow-[var(--shadow-card)] lg:col-span-5"
                     noValidate
                   >
-                    <h3 className="text-[16px] font-bold text-[#011B42]">Create Promo Code</h3>
+                    <h3 className="text-[16px] font-bold text-[#011B42]">
+                      {editingPromoCode ? `Edit Promo: ${editingPromoCode}` : 'Create Promo Code'}
+                    </h3>
                     <div>
                       <label htmlFor="pm-code" className="block text-[12.5px] font-semibold text-[#062758]">
                         Code *
@@ -1067,18 +1220,46 @@ export function AdminDashboard() {
                         className="mt-1 w-full rounded-xl border border-[#CBD8EA] bg-[#F7F9FC] px-3.5 py-2.5 text-[14px]"
                       />
                     </div>
+                    <label className="inline-flex items-center gap-2 text-[13px] font-medium text-[#062758]">
+                      <input
+                        type="checkbox"
+                        checked={promoActive}
+                        onChange={(e) => setPromoActive(e.target.checked)}
+                        className="h-4 w-4 accent-[#0367D9]"
+                      />
+                      Active (available at checkout)
+                    </label>
                     {promoErr && (
                       <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-[12.5px] font-medium text-[#B91C1C]">
                         {promoErr}
                       </p>
                     )}
-                    <button
-                      type="submit"
-                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[#0367D9] px-5 text-[14px] font-semibold text-white hover:bg-[#0252B0]"
-                    >
-                      <Plus className="h-4 w-4" />
-                      Add Promo Code
-                    </button>
+                    <div className="flex gap-2">
+                      <button
+                        type="submit"
+                        className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full bg-[#0367D9] px-5 text-[14px] font-semibold text-white hover:bg-[#0252B0]"
+                      >
+                        {editingPromoCode ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+                        {editingPromoCode ? 'Save Changes' : 'Add Promo Code'}
+                      </button>
+                      {editingPromoCode && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingPromoCode(null);
+                            setNewPromoCode('');
+                            setNewPromoPct('15');
+                            setNewPromoMin('0');
+                            setNewPromoDesc('');
+                            setPromoActive(true);
+                            setPromoErr('');
+                          }}
+                          className="min-h-[44px] rounded-full border border-[#CBD8EA] px-4 text-[13.5px] font-semibold text-[#062758]"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
                   </form>
 
                   <div className="space-y-3 lg:col-span-7">
@@ -1117,6 +1298,14 @@ export function AdminDashboard() {
                           </button>
                           <button
                             type="button"
+                            onClick={() => startEditPromo(p)}
+                            aria-label={`Edit promo code ${p.code}`}
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#DCE5F2] text-[#062758] hover:border-[#0367D9] hover:text-[#0367D9]"
+                          >
+                            <Edit3 className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => deletePromoCode(p.code)}
                             aria-label={`Delete promo code ${p.code}`}
                             className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#DCE5F2] text-[#647B9C] hover:border-rose-300 hover:bg-rose-50 hover:text-[#B91C1C]"
@@ -1126,6 +1315,101 @@ export function AdminDashboard() {
                         </div>
                       </div>
                     ))}
+                  </div>
+                </div>
+              )}
+
+              {tab === 'settings' && (
+                <div className="grid max-w-4xl gap-6 md:grid-cols-2">
+                  <form
+                    onSubmit={handleChangeAdminPassword}
+                    className="space-y-4 rounded-2xl border border-[#DCE5F2] bg-white p-5 shadow-[var(--shadow-card)]"
+                    noValidate
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EDF5FF] text-[#0367D9]">
+                        <KeyRound className="h-5 w-5" aria-hidden="true" />
+                      </div>
+                      <div>
+                        <h3 className="text-[16px] font-bold text-[#011B42]">Change Admin Password</h3>
+                        <p className="text-[12px] text-[#52698A]">
+                          Login ID: <span className="font-mono-spec font-semibold text-[#062758]">{currentUser.loginId ?? currentUser.email}</span>
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900">
+                      Default credentials are <code className="font-mono-spec font-bold">{DEMO_ADMIN_CREDENTIALS.id}</code> / <code className="font-mono-spec font-bold">{DEMO_ADMIN_CREDENTIALS.password}</code>. Change this password before sharing or launching live.
+                    </div>
+
+                    <div>
+                      <label htmlFor="adm-cur-pass" className="block text-[12.5px] font-semibold text-[#062758]">
+                        Current Password
+                      </label>
+                      <input
+                        id="adm-cur-pass"
+                        type="password"
+                        autoComplete="current-password"
+                        value={curPass}
+                        onChange={(e) => setCurPass(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-[#CBD8EA] bg-[#F7F9FC] px-3.5 py-2.5 text-[14px]"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="adm-new-pass" className="block text-[12.5px] font-semibold text-[#062758]">
+                        New Password (min 8 chars)
+                      </label>
+                      <input
+                        id="adm-new-pass"
+                        type="password"
+                        autoComplete="new-password"
+                        value={nextPass}
+                        onChange={(e) => setNextPass(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-[#CBD8EA] bg-[#F7F9FC] px-3.5 py-2.5 text-[14px]"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="adm-conf-pass" className="block text-[12.5px] font-semibold text-[#062758]">
+                        Confirm New Password
+                      </label>
+                      <input
+                        id="adm-conf-pass"
+                        type="password"
+                        autoComplete="new-password"
+                        value={confirmPass}
+                        onChange={(e) => setConfirmPass(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-[#CBD8EA] bg-[#F7F9FC] px-3.5 py-2.5 text-[14px]"
+                      />
+                    </div>
+
+                    {passErr && (
+                      <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-[12.5px] font-medium text-[#B91C1C]">
+                        {passErr}
+                      </p>
+                    )}
+                    {passOk && (
+                      <p className="rounded-lg bg-emerald-50 px-3 py-2 text-[12.5px] font-medium text-[#0D7A5F]">
+                        {passOk}
+                      </p>
+                    )}
+
+                    <button
+                      type="submit"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[#062758] px-5 text-[14px] font-semibold text-white hover:bg-[#0367D9]"
+                    >
+                      <Check className="h-4 w-4" aria-hidden="true" />
+                      Update Password
+                    </button>
+                  </form>
+
+                  <div className="space-y-4 rounded-2xl border border-[#DCE5F2] bg-white p-5 shadow-[var(--shadow-card)]">
+                    <h3 className="text-[16px] font-bold text-[#011B42]">Store Operations Summary</h3>
+                    <ul className="space-y-2.5 text-[13.5px] text-[#334A6B]">
+                      <li>• Session stays active in this browser until you explicitly click <strong>Sign Out</strong>.</li>
+                      <li>• Forgot Password uses 6-digit email OTP: <strong>3/day max</strong> with <strong>30-minute cooldown</strong> between resends.</li>
+                      <li>• Out-of-stock articles: <strong className="font-mono-spec text-[#011B42]">{products.filter((p) => !p.inStock).length}</strong></li>
+                      <li>• Orders pending dispatch: <strong className="font-mono-spec text-[#011B42]">{orders.filter((o) => !['Shipped', 'Delivered', 'Cancelled'].includes(o.status)).length}</strong></li>
+                    </ul>
                   </div>
                 </div>
               )}

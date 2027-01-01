@@ -215,7 +215,7 @@ export function DemoPaymentModal({
     <AnimatePresence>
       {open && (
         <div
-          className="fixed inset-0 z-[70] flex items-center justify-center p-4"
+          className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="demo-pay-title"
@@ -235,7 +235,7 @@ export function DemoPaymentModal({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 12 }}
             transition={{ duration: 0.22 }}
-            className="overscroll-contain relative z-10 max-h-[92vh] w-full max-w-[460px] overflow-y-auto rounded-3xl bg-white shadow-[0_32px_90px_-20px_rgba(1,27,66,0.55)]"
+            className="overscroll-contain relative z-10 max-h-[92dvh] w-full max-w-[460px] overflow-y-auto rounded-3xl bg-white shadow-[0_32px_90px_-20px_rgba(1,27,66,0.55)]"
           >
             {/* Gateway Header */}
             <div className="bg-[#031533] px-5 py-4 text-white">

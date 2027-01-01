@@ -30,9 +30,21 @@ export const onRequestPost = async ({ request, env }: CfContext) => {
   let finalAmountInr = Number(body.amountInr);
   const items = Array.isArray(body.items) ? (body.items as ServerCartItemInput[]) : null;
   const promoCode = typeof body.promoCode === 'string' ? body.promoCode.trim().toUpperCase() : '';
+  const allowCustomPrints = env.CUSTOM_STUDIO_ENABLED === 'true';
 
-  // Server-side price recomputation when Supabase is configured and items are supplied
-  if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY && items && items.length > 0) {
+  // Enforce Custom 3D Print Studio feature flag server-side (even without DB configured)
+  if (!allowCustomPrints && items && items.some((i) => i && i.isCustomPrint)) {
+    return jsonResponse(
+      { error: 'Custom 3D Print Studio orders are currently disabled.' },
+      403
+    );
+  }
+
+  // Server-side price recomputation when Supabase is configured (never trust bare client amountInr)
+  if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
+    if (!items || items.length === 0) {
+      return jsonResponse({ error: 'Order items are required for server-side price verification.' }, 400);
+    }
     try {
       const ids = Array.from(new Set(items.filter((i) => !i.isCustomPrint).map((i) => i.id)));
       let catalogRows: ServerPriceCatalogRow[] = [];
@@ -71,7 +83,12 @@ export const onRequestPost = async ({ request, env }: CfContext) => {
         }
       }
 
-      const computed = computeServerOrderTotal({ items, catalogRows, promoRow });
+      const computed = computeServerOrderTotal({
+        items,
+        catalogRows,
+        promoRow,
+        allowCustomPrints,
+      });
       if (!computed.ok) {
         return jsonResponse({ error: computed.error ?? 'Invalid order items.' }, 400);
       }

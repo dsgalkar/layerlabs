@@ -95,7 +95,7 @@ export function WishlistDrawer({ onSelectProduct }: WishlistDrawerProps) {
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ type: 'spring', stiffness: 360, damping: 36 }}
-            className="overscroll-contain relative z-10 flex h-full w-full max-w-[420px] flex-col bg-white shadow-[var(--shadow-drawer)]"
+            className="overscroll-contain relative z-10 flex h-[100dvh] w-full max-w-full flex-col bg-white shadow-[var(--shadow-drawer)] sm:max-w-[420px]"
           >
             <div className="flex items-center justify-between border-b border-[#DCE5F2] px-5 py-4">
               <div className="flex items-center gap-2.5">
@@ -221,7 +221,7 @@ export function WishlistDrawer({ onSelectProduct }: WishlistDrawerProps) {
             </div>
 
             {wishlistProducts.length > 0 && (
-              <div className="border-t border-[#DCE5F2] bg-[#F8FAFD] px-5 py-4">
+              <div className="pb-safe border-t border-[#DCE5F2] bg-[#F8FAFD] px-4 py-4 sm:px-5">
                 <button
                   type="button"
                   disabled={wishlistProducts.every((p) => !p.inStock)}

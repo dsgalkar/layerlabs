@@ -272,7 +272,13 @@ export function PrintViewer3D({
       e.preventDefault();
       setWebglError(true);
     };
+    const onContextRestored = () => {
+      setWebglError(false);
+      onResize();
+      renderer.render(scene, camera);
+    };
     dom.addEventListener('webglcontextlost', onContextLost, false);
+    dom.addEventListener('webglcontextrestored', onContextRestored, false);
 
     const onDown = (e: PointerEvent) => {
       dragRef.current.active = true;
@@ -309,6 +315,15 @@ export function PrintViewer3D({
     const ro = new ResizeObserver(onResize);
     ro.observe(container);
 
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        setWebglError(false);
+        onResize();
+        renderer.render(scene, camera);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let rafId = 0;
 
@@ -326,7 +341,9 @@ export function PrintViewer3D({
     return () => {
       cancelAnimationFrame(rafId);
       ro.disconnect();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       dom.removeEventListener('webglcontextlost', onContextLost);
+      dom.removeEventListener('webglcontextrestored', onContextRestored);
       dom.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);

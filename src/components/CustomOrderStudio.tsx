@@ -21,7 +21,9 @@ import {
   formatINR,
 } from './data/catalog';
 import { parseStlArrayBuffer, type ParsedStlMetrics } from '../utils/stlParser';
-import { calculateCustomQuote, EMAIL_REGEX, isValidIndianPhone } from '../utils/pricing';
+import { calculateCustomQuote, EMAIL_REGEX } from '../utils/pricing';
+import { PhoneInput, isValidPhoneNumber } from './PhoneInput';
+import { CUSTOM_STUDIO_ENABLED } from '../utils/featureFlags';
 import type { PresetShape } from './PrintViewer3D';
 import { useCart } from './CartContext';
 
@@ -56,6 +58,7 @@ export function CustomOrderStudio() {
   const [heightMm, setHeightMm] = useState(180);
   const [customTitle, setCustomTitle] = useState('');
   const [designNotes, setDesignNotes] = useState('');
+  const [studioError, setStudioError] = useState('');
 
   // Print parameters
   const [materialId, setMaterialId] = useState(MATERIALS[0].id);
@@ -147,6 +150,7 @@ export function CustomOrderStudio() {
   }, []);
 
   const handleFile = useCallback(async (file: File) => {
+    if (!CUSTOM_STUDIO_ENABLED) return;
     setFileError('');
     setNonStlNote('');
     const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
@@ -164,6 +168,7 @@ export function CustomOrderStudio() {
     }
 
     setFileName(file.name);
+    setStudioError('');
     if (ext === 'stl') {
       try {
         const buffer = await file.arrayBuffer();
@@ -187,11 +192,16 @@ export function CustomOrderStudio() {
   const onDrop = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setDragActive(false);
+    if (!CUSTOM_STUDIO_ENABLED) return;
     const f = e.dataTransfer.files?.[0];
     if (f) void handleFile(f);
   };
 
   const onFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    if (!CUSTOM_STUDIO_ENABLED) {
+      e.target.value = '';
+      return;
+    }
     const f = e.target.files?.[0];
     if (f) void handleFile(f);
     // Reset input value so re-uploading the exact same filename triggers onChange
@@ -199,6 +209,7 @@ export function CustomOrderStudio() {
   };
 
   const handlePresetPick = (id: PresetShape) => {
+    if (!CUSTOM_STUDIO_ENABLED) return;
     setPreset(id);
     replaceParsedMetrics(null);
     setFileName('');
@@ -213,14 +224,29 @@ export function CustomOrderStudio() {
   };
 
   const handleAddCustomToCart = () => {
-    const activeSource = mode === 'upload' && fileName ? fileName : '';
+    if (!CUSTOM_STUDIO_ENABLED) return;
+    const hasUploadedFile = mode === 'upload' && Boolean(fileName);
+    const hasBrief = designNotes.trim().length >= 10;
+    const hasNamedBrief = mode === 'design' && customTitle.trim().length >= 3 && designNotes.trim().length >= 5;
+
+    if (!hasUploadedFile && !hasBrief && !hasNamedBrief) {
+      setStudioError(
+        mode === 'upload'
+          ? 'Please upload a 3D file (.STL/.OBJ/.3MF/.STEP) or add a design brief (at least 10 characters) before adding to cart.'
+          : 'Please describe your custom article in Design notes (at least 10 characters) before adding to cart.'
+      );
+      return;
+    }
+
+    setStudioError('');
+    const activeSource = hasUploadedFile ? fileName : '';
     const presetLabel = PRESET_SHAPES.find((p) => p.id === preset)?.label ?? 'Article';
     const labelName =
       customTitle.trim() ||
       (activeSource ? `Custom Print: ${activeSource.replace(/\.[^/.]+$/, '')}` : `Custom ${presetLabel}`);
 
     addItem({
-      id: `custom-${Date.now()}`,
+      id: `custom-${preset}`,
       name: labelName,
       price: pricing.discountedUnit,
       quantity,
@@ -242,6 +268,7 @@ export function CustomOrderStudio() {
 
   const handleQuoteSubmit = (e: FormEvent) => {
     e.preventDefault();
+    if (!CUSTOM_STUDIO_ENABLED) return;
     if (!quoteName.trim()) {
       setQuoteError('Please enter your full name so we can address your quote.');
       return;
@@ -250,8 +277,8 @@ export function CustomOrderStudio() {
       setQuoteError('Please enter a valid email address (for example, name@company.com).');
       return;
     }
-    if (quotePhone.trim() && !isValidIndianPhone(quotePhone.trim())) {
-      setQuoteError('Please enter a valid 10-digit Indian phone/WhatsApp number, or leave it blank.');
+    if (quotePhone.trim() && !isValidPhoneNumber(quotePhone.trim())) {
+      setQuoteError('Please enter a valid phone/WhatsApp number with country code, or leave it blank.');
       return;
     }
     setQuoteError('');
@@ -273,22 +300,39 @@ export function CustomOrderStudio() {
   return (
     <section
       id="custom-studio"
-      className="blueprint-grid-dark relative overflow-hidden bg-[#031533] py-20 text-white lg:py-24"
+      className="blueprint-grid-dark relative overflow-x-clip bg-[#031533] py-20 text-white lg:py-24"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {/* Section Heading */}
         <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-2xl">
-            <h2 className="text-[clamp(2rem,3.6vw,3.1rem)] font-bold leading-[1.08] tracking-[-0.03em] text-white">
-              Custom 3D Print Studio
-            </h2>
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 className="text-[clamp(2rem,3.6vw,3.1rem)] font-bold leading-[1.08] tracking-[-0.03em] text-white">
+                Custom 3D Print Studio
+              </h2>
+              {!CUSTOM_STUDIO_ENABLED && (
+                <span className="inline-flex items-center rounded-full border border-amber-300/40 bg-amber-400/15 px-3.5 py-1 text-[12.5px] font-bold tracking-wide text-amber-200 uppercase">
+                  Coming Soon
+                </span>
+              )}
+            </div>
             <p className="mt-3 text-[16.5px] leading-[1.6] text-sky-100/85">
               Upload your own STL, OBJ, or 3MF file for real-time geometry inspection and instant
               INR pricing—or share dimensions and a brief for custom CAD design by MRS Solutions.
             </p>
+            {!CUSTOM_STUDIO_ENABLED && (
+              <p className="mt-2.5 text-[13.5px] font-medium text-amber-200/90">
+                Custom uploads and interactive ordering are currently disabled while we prepare this feature for launch.
+              </p>
+            )}
           </div>
 
           {/* Mode Switcher */}
+          <fieldset
+            disabled={!CUSTOM_STUDIO_ENABLED}
+            aria-disabled={!CUSTOM_STUDIO_ENABLED || undefined}
+            className={`m-0 min-w-0 border-0 p-0 ${!CUSTOM_STUDIO_ENABLED ? 'cursor-not-allowed opacity-60' : ''}`}
+          >
           <div
             role="tablist"
             aria-label="Custom order mode"
@@ -302,7 +346,7 @@ export function CustomOrderStudio() {
               className={`inline-flex min-h-[42px] items-center gap-2 rounded-full px-5 text-[14px] font-semibold transition-colors ${mode === 'upload'
                   ? 'bg-[#0367D9] text-white shadow-sm'
                   : 'text-sky-100/80 hover:text-white'
-                }`}
+                } disabled:cursor-not-allowed`}
             >
               <Upload className="h-4 w-4" aria-hidden="true" />
               Upload 3D File
@@ -315,18 +359,24 @@ export function CustomOrderStudio() {
               className={`inline-flex min-h-[42px] items-center gap-2 rounded-full px-5 text-[14px] font-semibold transition-colors ${mode === 'design'
                   ? 'bg-[#0367D9] text-white shadow-sm'
                   : 'text-sky-100/80 hover:text-white'
-                }`}
+                } disabled:cursor-not-allowed`}
             >
               <Ruler className="h-4 w-4" aria-hidden="true" />
               Custom Article Brief
             </button>
           </div>
+          </fieldset>
         </div>
 
-        {/* Main Studio Grid */}
+        {/* Main Studio Grid — native disabled fieldset disables all inputs, sliders, selects, and buttons */}
+        <fieldset
+          disabled={!CUSTOM_STUDIO_ENABLED}
+          aria-disabled={!CUSTOM_STUDIO_ENABLED || undefined}
+          className={`m-0 min-w-0 border-0 p-0 ${!CUSTOM_STUDIO_ENABLED ? 'opacity-70 [&_button]:cursor-not-allowed [&_input]:cursor-not-allowed [&_select]:cursor-not-allowed' : ''}`}
+        >
         <div className="mt-10 grid gap-8 lg:grid-cols-12">
-          {/* Left: Interactive 3D Viewport + File Upload */}
-          <div className="flex flex-col gap-5 lg:col-span-6">
+          {/* Left: Interactive 3D Viewport + File Upload (sticky on desktop so preview stays visible) */}
+          <div className="flex flex-col gap-5 lg:sticky lg:top-28 lg:col-span-6 lg:self-start">
             {/* Live Three.js Build Plate Preview */}
             <div className="relative overflow-hidden rounded-2xl border border-sky-400/20 bg-gradient-to-b from-[#072048] to-[#041430] shadow-[0_24px_60px_-20px_rgba(0,0,0,0.65)]">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sky-300/15 px-4 py-3">
@@ -478,13 +528,13 @@ export function CustomOrderStudio() {
               <div>
                 <p className="text-[11.5px] text-sky-200/75">Est. Volume</p>
                 <p className="font-mono-spec mt-0.5 text-[17px] font-bold text-white">
-                  {activeMetrics.volumeCm3} cm³
+                  {`${activeMetrics.volumeCm3} cm³`}
                 </p>
               </div>
               <div>
                 <p className="text-[11.5px] text-sky-200/75">Est. Weight</p>
                 <p className="font-mono-spec mt-0.5 text-[17px] font-bold text-white">
-                  {pricing.estWeightGrams} g
+                  {`${pricing.estWeightGrams} g`}
                 </p>
               </div>
               <div>
@@ -522,7 +572,7 @@ export function CustomOrderStudio() {
                       Approximate Dimensions (mm)
                     </span>
                     <span className="font-mono-spec text-[12px] font-semibold text-[#0367D9]">
-                      {widthMm} × {depthMm} × {heightMm} mm
+                      {`${widthMm} × ${depthMm} × ${heightMm} mm`}
                     </span>
                   </div>
                   <div className="grid gap-3.5 sm:grid-cols-3">
@@ -597,14 +647,14 @@ export function CustomOrderStudio() {
                           {mat.shortLabel}
                         </p>
                         <p className="font-mono-spec mt-0.5 text-[11.5px] text-[#0367D9]">
-                          ₹{mat.pricePerCm3}/cm³
+                          {`₹${mat.pricePerGram}/g`}
                         </p>
                       </button>
                     );
                   })}
                 </div>
                 <p className="mt-1.5 text-[12.5px] text-[#4C6485]">
-                  {selectedMaterial.bestFor} • Heat limit {selectedMaterial.maxTempC}
+                  {`${selectedMaterial.bestFor} • Heat limit ${selectedMaterial.maxTempC}`}
                 </p>
               </div>
 
@@ -627,7 +677,7 @@ export function CustomOrderStudio() {
                           }`}
                       >
                         <p className="font-mono-spec text-[12.5px] font-bold text-[#011B42]">
-                          {opt.id} mm
+                          {`${opt.id} mm`}
                         </p>
                         <p className="mt-0.5 text-[11.5px] leading-snug text-[#4C6485]">
                           {opt.id === '0.12' ? 'Ultra fine' : opt.id === '0.20' ? 'Balanced' : 'Strong & fast'}
@@ -642,7 +692,7 @@ export function CustomOrderStudio() {
               <div className="grid gap-5 sm:grid-cols-2">
                 <div>
                   <span className="block text-[13.5px] font-semibold text-[#062758]">
-                    Color: <span className="font-normal text-[#4C6485]">{selectedSwatch.name}</span>
+                    {`Color: ${selectedSwatch.name}`}
                   </span>
                   <div className="mt-2.5 flex flex-wrap gap-2">
                     {FILAMENT_SWATCHES.map((sw) => {
@@ -682,9 +732,9 @@ export function CustomOrderStudio() {
                     onChange={(e) => setInfill(Number(e.target.value))}
                     className="studio-slider mt-3.5"
                   />
-                  <div className="mt-1.5 flex justify-between text-[11px] text-[#52698A]">
-                    <span>Decor (15%)</span>
-                    <span>Functional (40%)</span>
+                  <div className="mt-1.5 flex justify-between gap-2 text-[11px] text-[#52698A]">
+                    <span>Decor (15%)</span>{' '}
+                    <span>Functional (40%)</span>{' '}
                     <span>Solid (100%)</span>
                   </div>
                 </div>
@@ -732,7 +782,10 @@ export function CustomOrderStudio() {
                     id="custom-notes"
                     type="text"
                     value={designNotes}
-                    onChange={(e) => setDesignNotes(e.target.value)}
+                    onChange={(e) => {
+                      setDesignNotes(e.target.value);
+                      if (studioError) setStudioError('');
+                    }}
                     placeholder="Add tolerance needs, name text, logo placement…"
                     className="mt-1.5 h-[44px] w-full rounded-xl border border-[#CBD8EA] bg-[#F7F9FC] px-3.5 text-[14px] text-[#011B42] placeholder:text-[#5C7394] focus:border-[#0367D9] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0367D9]/20"
                   />
@@ -765,15 +818,25 @@ export function CustomOrderStudio() {
                       </span>
                       {pricing.discountPct > 0 && (
                         <span className="rounded-full bg-[#0D7A5F]/12 px-2.5 py-0.5 text-[12px] font-bold text-[#0D7A5F]">
-                          Saved {pricing.discountPct}%
+                          {`Saved ${pricing.discountPct}%`}
                         </span>
                       )}
                     </div>
                   </div>
                   <p className="font-mono-spec text-[13px] font-medium text-[#334A6B]">
-                    {formatINR(pricing.discountedUnit)} / unit
+                    {`${formatINR(pricing.discountedUnit)} / unit`}
                   </p>
                 </div>
+                <p className="mt-2 text-[12px] leading-[1.5] text-[#52698A]">
+                  Final price depends on total filament consumed (including supports and printing
+                  waste), not the final net weight of the finished article.
+                </p>
+
+                {studioError && (
+                  <p role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[12.5px] font-medium text-[#B91C1C]">
+                    {studioError}
+                  </p>
+                )}
 
                 <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
                   <button
@@ -816,14 +879,14 @@ export function CustomOrderStudio() {
                               Quote request {quoteRef} received
                             </p>
                             <p className="mt-1 text-[13px] text-[#334A6B]">
-                              MRS Solutions will review your dimensions ({activeMetrics.width}×{activeMetrics.depth}×{activeMetrics.height}&nbsp;mm in {selectedMaterial.shortLabel}) and reply to <strong>{quoteEmail}</strong> with a formal GST quote.
+                              MRS Solutions will review your dimensions ({activeMetrics.width}×{activeMetrics.depth}×{activeMetrics.height}&nbsp;mm in {selectedMaterial.shortLabel}) and reply to <strong>{quoteEmail}</strong> with a formal quotation.
                             </p>
                           </div>
                         </div>
                       ) : (
                         <form onSubmit={handleQuoteSubmit} className="space-y-3" noValidate>
                           <p className="text-[13.5px] font-semibold text-[#011B42]">
-                            Request formal DFM review &amp; GST quotation
+                            Request formal DFM review &amp; quotation
                           </p>
                           <div className="grid gap-2.5 sm:grid-cols-2">
                             <div>
@@ -854,14 +917,12 @@ export function CustomOrderStudio() {
                           </div>
                           <div>
                             <label htmlFor="q-phone" className="sr-only">Phone or WhatsApp (optional)</label>
-                            <input
+                            <PhoneInput
                               id="q-phone"
-                              type="tel"
-                              autoComplete="tel"
                               value={quotePhone}
-                              onChange={(e) => setQuotePhone(e.target.value)}
-                              placeholder="Phone / WhatsApp for quick updates (optional)…"
-                              className="w-full rounded-lg border border-[#CBD8EA] bg-white px-3 py-2 text-[13.5px] focus-visible:border-[#0367D9] focus-visible:ring-2 focus-visible:ring-[#0367D9]/25 focus-visible:outline-none"
+                              onChange={setQuotePhone}
+                              placeholder="WhatsApp number (optional)"
+                              className="bg-white"
                             />
                           </div>
                           {quoteError && (
@@ -884,6 +945,7 @@ export function CustomOrderStudio() {
             </div>
           </div>
         </div>
+        </fieldset>
       </div>
     </section>
   );

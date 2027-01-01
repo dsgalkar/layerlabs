@@ -146,8 +146,9 @@
 }
 
 .font-mono-spec {
-  font-family: var(--font-mono);
+  font-family: var(--font-body);
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.015em;
 }
 
 .tabular-nums {
@@ -293,6 +294,20 @@ input[type="range"].studio-slider:focus-visible {
 /* Modal / drawer scroll containment */
 .overscroll-contain {
   overscroll-behavior: contain;
+}
+
+/* Safe-area bottom padding for notched mobile devices */
+.pb-safe {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
+/* Clean horizontal scroll strip on small mobile tab bars */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Reduced motion compliance */

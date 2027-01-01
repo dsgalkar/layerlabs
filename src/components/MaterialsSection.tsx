@@ -20,11 +20,11 @@ export function MaterialsSection() {
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="max-w-2xl">
           <h2 className="text-[clamp(2rem,3.4vw,2.9rem)] font-bold leading-[1.1] tracking-[-0.03em] text-[#011B42]">
-            Engineered Filaments &amp; Resins
+            Engineered Filaments
           </h2>
           <p className="mt-2.5 text-[16px] leading-[1.6] text-[#334A6B]">
-            Select the right polymer for decor aesthetics, outdoor planters, flexible grips, or
-            high-detail resin prototypes.
+            We print exclusively in PLA, ABS, and PETG—select the right polymer for decor
+            aesthetics, outdoor fixtures, or heat-resistant functional parts.
           </p>
         </div>
 
@@ -49,15 +49,21 @@ export function MaterialsSection() {
                     <p className="text-[16px] font-bold text-[#011B42]">{mat.name}</p>
                     <p className="mt-0.5 text-[13px] text-[#4C6485]">{mat.finish}</p>
                   </div>
-                  <div className="text-right">
-                    <span className="font-mono-spec text-[14px] font-bold text-[#0367D9]">
-                      ₹{mat.pricePerCm3}
+                  <div className="shrink-0 text-right">
+                    <span className="font-mono-spec whitespace-nowrap text-[14px] font-bold text-[#0367D9]">
+                      {`₹${mat.pricePerGram}`}
                     </span>
-                    <span className="block text-[11px] text-[#52698A]">per cm³</span>
+                    <span className="block whitespace-nowrap text-[11px] text-[#52698A]">per gram</span>
                   </div>
                 </button>
               );
             })}
+            <p className="mt-1 rounded-xl border border-[#DCE5F2] bg-[#F7F9FC] px-4 py-3 text-[12.5px] leading-[1.55] text-[#4C6485]">
+              <strong className="font-semibold text-[#062758]">Pricing note:</strong>{' '}
+              Final price is based on total material consumed to print the entire item—including
+              removable supports, brims, and manufacturing waste—not the final net weight of the
+              finished product.
+            </p>
           </div>
 
           {/* Right Animated Property Panel */}
@@ -107,7 +113,7 @@ export function MaterialsSection() {
                 href="#custom-studio"
                 className="inline-flex items-center gap-1.5 text-[14px] font-semibold text-[#0367D9] hover:text-[#011B42]"
               >
-                <span>Quote in {active.shortLabel}</span>
+                <span>{`Quote in ${active.shortLabel}`}</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </a>
             </div>

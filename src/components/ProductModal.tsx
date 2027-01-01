@@ -61,7 +61,7 @@ export function ProductModal({ product, onClose }: ProductModalProps) {
     <AnimatePresence>
       {product && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6"
           role="dialog"
           aria-modal="true"
           aria-labelledby="product-modal-title"
@@ -75,25 +75,25 @@ export function ProductModal({ product, onClose }: ProductModalProps) {
             className="absolute inset-0 bg-[#011B42]/60 backdrop-blur-sm"
           />
 
-          {/* Modal Surface */}
+          {/* Modal Surface — fixed header/close and sticky bottom CTA so nothing gets cut off */}
           <motion.div
             initial={{ opacity: 0, scale: 0.95, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 8 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className="overscroll-contain relative z-10 grid max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-3xl bg-white shadow-[0_32px_80px_-20px_rgba(1,27,66,0.45)] md:grid-cols-2"
+            className="overscroll-contain relative z-10 grid max-h-[90dvh] w-full max-w-4xl grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-3xl bg-white shadow-[0_32px_80px_-20px_rgba(1,27,66,0.45)] md:grid-cols-2 md:grid-rows-1"
           >
             <button
               type="button"
               onClick={onClose}
               aria-label="Close product details"
-              className="absolute right-4 top-4 z-20 flex h-10 w-10 items-center justify-center rounded-full bg-white/95 text-[#062758] shadow-md transition-colors hover:bg-[#062758] hover:text-white"
+              className="absolute right-3 top-3 z-30 flex h-10 w-10 items-center justify-center rounded-full bg-white/95 text-[#062758] shadow-md transition-colors hover:bg-[#062758] hover:text-white sm:right-4 sm:top-4"
             >
               <X className="h-5 w-5" />
             </button>
 
             {/* Left Product Image */}
-            <div className="relative bg-[#EEF3FA] md:min-h-[460px]">
+            <div className="relative h-52 bg-[#EEF3FA] sm:h-64 md:h-auto md:min-h-[440px]">
               <img
                 src={product.image}
                 alt={product.alt}
@@ -108,14 +108,15 @@ export function ProductModal({ product, onClose }: ProductModalProps) {
               )}
             </div>
 
-            {/* Right Product Specs & Order */}
-            <div className="flex flex-col p-6 sm:p-8">
-              <div className="flex items-center gap-3 text-[13px] text-[#52698A]">
+            {/* Right Product Column: scrollable middle + sticky bottom CTA */}
+            <div className="flex min-h-0 flex-col overflow-hidden">
+              <div className="overscroll-contain flex-1 overflow-y-auto p-5 sm:p-7">
+              <div className="flex items-center gap-3 pr-10 text-[13px] text-[#52698A]">
                 <span className="font-semibold text-[#0367D9]">{product.categoryLabel}</span>
                 <span aria-hidden="true">•</span>
                 <span className="flex items-center gap-1 font-medium text-[#011B42]">
                   <Star className="h-3.5 w-3.5 fill-[#0367D9] text-[#0367D9]" aria-hidden="true" />
-                  {product.rating.toFixed(1)} ({product.reviewCount} reviews)
+                  <span>{`${product.rating.toFixed(1)} (${product.reviewCount} reviews)`}</span>
                 </span>
               </div>
 
@@ -132,7 +133,6 @@ export function ProductModal({ product, onClose }: ProductModalProps) {
                     {formatINR(product.compareAtPrice)}
                   </span>
                 )}
-                <span className="text-[12px] font-medium text-[#0D7A5F]">Incl. GST</span>
               </div>
 
               <p className="mt-4 text-[14.5px] leading-[1.6] text-[#334A6B]">
@@ -142,7 +142,7 @@ export function ProductModal({ product, onClose }: ProductModalProps) {
               {/* Swatches */}
               <div className="mt-5">
                 <p className="text-[13px] font-semibold text-[#062758]">
-                  Finish: <span className="font-normal text-[#4C6485]">{activeSwatch?.name}</span>
+                  {`Finish: ${activeSwatch?.name ?? ''}`}
                 </p>
                 <div className="mt-2 flex flex-wrap gap-2.5">
                   {product.swatches.map((sw) => {
@@ -166,12 +166,21 @@ export function ProductModal({ product, onClose }: ProductModalProps) {
                 </div>
               </div>
 
-              {/* Optional Personalization Field */}
+              {/* Optional Personalization Field with character counter */}
               {product.customizableText && (
                 <div className="mt-4">
-                  <label htmlFor="modal-custom-text" className="block text-[13px] font-semibold text-[#062758]">
-                    Custom engraving / nameplate text (optional)
-                  </label>
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="modal-custom-text" className="block text-[13px] font-semibold text-[#062758]">
+                      Custom engraving / nameplate text (optional)
+                    </label>
+                    <span
+                      className={`font-mono-spec text-[11.5px] font-semibold ${
+                        customText.length >= 28 ? 'text-[#B45309]' : 'text-[#52698A]'
+                      }`}
+                    >
+                      {customText.length}/28
+                    </span>
+                  </div>
                   <input
                     id="modal-custom-text"
                     type="text"
@@ -181,6 +190,9 @@ export function ProductModal({ product, onClose }: ProductModalProps) {
                     placeholder="e.g., Rohan’s Desk, EST. 2026…"
                     className="mt-1.5 w-full rounded-xl border border-[#CBD8EA] bg-[#F7F9FC] px-3.5 py-2.5 text-[14px] focus-visible:border-[#0367D9] focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-[#0367D9]/25 focus-visible:outline-none"
                   />
+                  <p className="mt-1 text-[11.5px] text-[#52698A]">
+                    Maximum 28 characters for crisp engraved readability.
+                  </p>
                 </div>
               )}
 
@@ -196,11 +208,11 @@ export function ProductModal({ product, onClose }: ProductModalProps) {
                 </div>
                 <div className="flex items-center gap-2 text-[#334A6B]">
                   <Scale className="h-4 w-4 shrink-0 text-[#0367D9]" aria-hidden="true" />
-                  <span className="font-mono-spec font-semibold text-[#011B42]">{product.weightGrams} g</span>
+                  <span className="font-mono-spec font-semibold text-[#011B42]">{`${product.weightGrams} g`}</span>
                 </div>
                 <div className="flex items-center gap-2 text-[#334A6B]">
                   <Clock className="h-4 w-4 shrink-0 text-[#0367D9]" aria-hidden="true" />
-                  <span className="font-semibold text-[#011B42]">Ships {product.leadTimeDays}</span>
+                  <span className="font-semibold text-[#011B42]">{`Ships ${product.leadTimeDays}`}</span>
                 </div>
               </div>
 
@@ -212,10 +224,11 @@ export function ProductModal({ product, onClose }: ProductModalProps) {
                   </li>
                 ))}
               </ul>
+              </div>
 
-              {/* Qty & CTA */}
-              <div className="mt-6 flex items-center gap-3">
-                <div className="flex h-12 items-center rounded-full border border-[#CBD8EA] bg-[#F7F9FC] px-2">
+              {/* Sticky Qty & CTA footer — never cut off on shorter viewports */}
+              <div className="pb-safe flex shrink-0 items-center gap-2.5 border-t border-[#DCE5F2] bg-[#F8FAFD] px-5 py-3.5 sm:px-7">
+                <div className="flex h-11 shrink-0 items-center rounded-full border border-[#CBD8EA] bg-white px-1.5">
                   <button
                     type="button"
                     onClick={() => setQty((q) => Math.max(1, q - 1))}
@@ -224,7 +237,7 @@ export function ProductModal({ product, onClose }: ProductModalProps) {
                   >
                     −
                   </button>
-                  <span className="font-mono-spec w-8 text-center text-[15px] font-bold text-[#011B42]">
+                  <span className="font-mono-spec w-7 text-center text-[14.5px] font-bold text-[#011B42]">
                     {qty}
                   </span>
                   <button
@@ -241,12 +254,14 @@ export function ProductModal({ product, onClose }: ProductModalProps) {
                   type="button"
                   disabled={!product.inStock}
                   onClick={handleAdd}
-                  className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-[#062758] px-6 text-[15px] font-semibold text-white transition-colors hover:bg-[#0367D9] disabled:cursor-not-allowed disabled:bg-[#9FB2CC]"
+                  className="inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#062758] px-4 text-[14px] font-semibold text-white transition-colors hover:bg-[#0367D9] disabled:cursor-not-allowed disabled:bg-[#9FB2CC] sm:px-5 sm:text-[14.5px]"
                 >
-                  <ShoppingBag className="h-4 w-4" aria-hidden="true" />
-                  {product.inStock
-                    ? `Add to Cart — ${formatINR(product.price * qty)}`
-                    : 'Currently Out of Stock'}
+                  <ShoppingBag className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate">
+                    {product.inStock
+                      ? `Add — ${formatINR(product.price * qty)}`
+                      : 'Out of Stock'}
+                  </span>
                 </button>
 
                 <button
@@ -258,7 +273,7 @@ export function ProductModal({ product, onClose }: ProductModalProps) {
                       : `Save ${product.name} to wishlist`
                   }
                   aria-pressed={isWishlisted(product.id)}
-                  className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full border transition-colors ${isWishlisted(product.id)
+                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border transition-colors ${isWishlisted(product.id)
                       ? 'border-rose-300 bg-rose-50 text-rose-600'
                       : 'border-[#CBD8EA] bg-white text-[#062758] hover:border-rose-300 hover:text-rose-600'
                     }`}

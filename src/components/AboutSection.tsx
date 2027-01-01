@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Award, Building2, Check, Copy, FileCheck2, ShieldCheck } from 'lucide-react';
 
-const MSME_PLACEHOLDER = 'UDYAM-XX-00-0000000';
+// Replace with your live Udyam number before deployment — Copy button appears automatically once set.
+const MSME_NUMBER = 'Available on request';
+const HAS_MSME_NUMBER = /^UDYAM-/i.test(MSME_NUMBER) && !MSME_NUMBER.includes('XX');
 
 export function AboutSection() {
   const [copied, setCopied] = useState(false);
@@ -10,10 +12,10 @@ export function AboutSection() {
   const handleCopy = async () => {
     try {
       if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(MSME_PLACEHOLDER);
+        await navigator.clipboard.writeText(MSME_NUMBER);
       } else {
         const ta = document.createElement('textarea');
-        ta.value = MSME_PLACEHOLDER;
+        ta.value = MSME_NUMBER;
         ta.style.position = 'fixed';
         ta.style.opacity = '0';
         document.body.appendChild(ta);
@@ -92,13 +94,13 @@ export function AboutSection() {
                       MSME Udyam Registration
                     </h3>
                     <p className="mt-0.5 text-[13px] text-[#334A6B]">
-                      Registered Manufacturing Unit — <strong>MRS Solutions</strong>
+                      MSME Certified Manufacturing Unit — <strong>MRS Solutions</strong>
                     </p>
                   </div>
                 </div>
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[11.5px] font-semibold text-[#0D7A5F] shadow-sm">
                   <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                  MSME Verified Space
+                  MSME Certified
                 </span>
               </div>
 
@@ -111,31 +113,31 @@ export function AboutSection() {
                     className="font-mono-spec mt-0.5 block text-[17px] font-bold tracking-wide text-[#011B42] sm:text-[18px]"
                     translate="no"
                   >
-                    {MSME_PLACEHOLDER}
+                    {MSME_NUMBER}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleCopy}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[#CBD8EA] bg-[#F7F9FC] px-3.5 text-[12.5px] font-semibold text-[#062758] transition-colors hover:border-[#0367D9] hover:text-[#0367D9]"
-                >
-                  {copied ? (
-                    <>
-                      <Check className="h-3.5 w-3.5 text-[#0D7A5F]" aria-hidden="true" />
-                      Copied
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                      Copy Number
-                    </>
-                  )}
-                </button>
+                {HAS_MSME_NUMBER && (
+                  <button
+                    type="button"
+                    onClick={handleCopy}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[#CBD8EA] bg-[#F7F9FC] px-3.5 text-[12.5px] font-semibold text-[#062758] transition-colors hover:border-[#0367D9] hover:text-[#0367D9]"
+                  >
+                    {copied ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-[#0D7A5F]" aria-hidden="true" />
+                        Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                        Copy Number
+                      </>
+                    )}
+                  </button>
+                )}
               </div>
               <p className="mt-2.5 text-[12px] text-[#4C6485]">
-                Replace <code className="font-mono-spec text-[#062758]">UDYAM-XX-00-0000000</code> in{' '}
-                <code className="font-mono-spec text-[#062758]">src/components/AboutSection.tsx</code> with
-                your official certificate number before launch.
+                Official MSME Udyam registration certificate available on request for B2B and bulk corporate orders.
               </p>
             </motion.div>
           </div>
@@ -166,9 +168,11 @@ export function AboutSection() {
               <div className="flex items-start gap-3 rounded-2xl border border-[#DCE5F2] bg-[#F7F9FC] p-4">
                 <FileCheck2 className="mt-0.5 h-5 w-5 shrink-0 text-[#0367D9]" aria-hidden="true" />
                 <div>
-                  <p className="text-[14.5px] font-bold text-[#011B42]">B2B &amp; GST Ready</p>
+                  <p className="text-[14.5px] font-bold text-[#011B42]">
+                    Bulk &amp; Custom Orders
+                  </p>
                   <p className="mt-0.5 text-[13px] leading-snug text-[#4C6485]">
-                    Custom branding, bulk corporate gifting, and compliant invoicing on every order.
+                    Custom branding, bulk corporate gifting, and detailed order receipts on every purchase.
                   </p>
                 </div>
               </div>

@@ -23,6 +23,7 @@ export interface SavedAddress {
 
 export interface UserAccount {
   id: string;
+  loginId?: string;
   name: string;
   email: string;
   phone?: string;
@@ -74,6 +75,7 @@ export interface OrderItem {
   price: number;
   quantity: number;
   image?: string;
+  material?: string;
   swatchName?: string;
   swatchHex?: string;
   customText?: string;
@@ -101,8 +103,153 @@ export interface OrderRecord {
   paymentStatus: PaymentStatus;
   paymentRef: string;
   status: OrderStatus;
+  courierName?: string;
+  trackingNumber?: string;
+  estimatedDelivery?: string;
+  dispatchNote?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export const OTP_DAILY_LIMIT = 3;
+export const OTP_COOLDOWN_MS = 30 * 60 * 1000; // 30 minutes between resends
+export const OTP_EXPIRY_MS = 10 * 60 * 1000; // 10 minutes validity
+
+export interface OtpRateRecord {
+  email: string;
+  dateKey: string; // YYYY-MM-DD (local date)
+  sentTimestamps: number[];
+  codeHash?: string;
+  expiresAt?: number;
+}
+
+export function getTodayDateKey(nowMs = Date.now()): string {
+  const d = new Date(nowMs);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function canSendOtp(
+  record: OtpRateRecord | undefined,
+  nowMs = Date.now()
+): {
+  allowed: boolean;
+  waitMs: number;
+  sentCount: number;
+  remainingToday: number;
+  reason?: 'cooldown' | 'daily_limit';
+} {
+  const today = getTodayDateKey(nowMs);
+  const activeTimestamps =
+    record && record.dateKey === today ? record.sentTimestamps.slice().sort((a, b) => a - b) : [];
+  const sentCount = activeTimestamps.length;
+  const remainingToday = Math.max(0, OTP_DAILY_LIMIT - sentCount);
+
+  if (sentCount >= OTP_DAILY_LIMIT) {
+    return {
+      allowed: false,
+      waitMs: 0,
+      sentCount,
+      remainingToday: 0,
+      reason: 'daily_limit',
+    };
+  }
+
+  if (sentCount > 0) {
+    const lastSent = activeTimestamps[sentCount - 1];
+    const elapsed = nowMs - lastSent;
+    if (elapsed < OTP_COOLDOWN_MS) {
+      return {
+        allowed: false,
+        waitMs: OTP_COOLDOWN_MS - elapsed,
+        sentCount,
+        remainingToday,
+        reason: 'cooldown',
+      };
+    }
+  }
+
+  return {
+    allowed: true,
+    waitMs: 0,
+    sentCount,
+    remainingToday,
+  };
+}
+
+export function generateSixDigitOtp(): string {
+  if (typeof globalThis.crypto !== 'undefined' && typeof globalThis.crypto.getRandomValues === 'function') {
+    const arr = new Uint32Array(1);
+    globalThis.crypto.getRandomValues(arr);
+    return String(100000 + (arr[0] % 900000));
+  }
+  return String(Math.floor(100000 + Math.random() * 900000));
+}
+
+export function formatCountdown(ms: number): string {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function escapeCsvCell(value: string | number | undefined): string {
+  let str = value === undefined ? '' : String(value);
+  // Prevent CSV formula injection in Excel / Google Sheets
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  return `"${str.replace(/"/g, '""')}"`;
+}
+
+export function buildOrdersCsv(orders: OrderRecord[]): string {
+  const header = [
+    'Order ID',
+    'Date',
+    'Customer',
+    'Email',
+    'Phone',
+    'City',
+    'PIN',
+    'Payment Method',
+    'Payment Status',
+    'Payment Ref',
+    'Promo Code',
+    'Total (INR)',
+    'Status',
+    'Courier',
+    'Tracking / AWB',
+    'Est. Delivery',
+  ]
+    .map(escapeCsvCell)
+    .join(',');
+
+  const rows = orders.map((o) =>
+    [
+      o.id,
+      new Date(o.createdAt).toLocaleDateString('en-IN'),
+      o.customerName,
+      o.customerEmail,
+      o.customerPhone,
+      o.city,
+      o.pincode,
+      o.paymentMethod.toUpperCase(),
+      o.paymentStatus,
+      o.paymentRef,
+      o.promoCode ?? '',
+      o.total,
+      o.status,
+      o.courierName ?? '',
+      o.trackingNumber ?? '',
+      o.estimatedDelivery ?? '',
+    ]
+      .map(escapeCsvCell)
+      .join(',')
+  );
+
+  return [header, ...rows].join('\r\n');
 }
 
 export interface PromoCodeRecord {
@@ -149,8 +296,9 @@ export const STUDIO_IMAGE_PRESETS: { label: string; src: string }[] = [
 ];
 
 export const DEMO_ADMIN_CREDENTIALS = {
+  id: 'admin123',
   email: 'admin@layerlabs.in',
-  password: 'Admin@123',
+  password: 'admin123',
 };
 
 export const DEMO_CUSTOMER_CREDENTIALS = {
@@ -212,7 +360,7 @@ export function evaluatePromoCode(
     return {
       ok: false,
       discountAmount: 0,
-      error: 'Code not recognized or expired. Try LAYER10 for 10% off.',
+      error: 'Invalid or expired promo code.',
     };
   }
   if (subtotal < found.minOrder) {
@@ -362,6 +510,7 @@ export function createSeedUsers(): UserAccount[] {
   return [
     {
       id: 'usr-admin-1',
+      loginId: DEMO_ADMIN_CREDENTIALS.id,
       name: 'MRS Studio Admin',
       email: DEMO_ADMIN_CREDENTIALS.email,
       phone: '+91 98200 10001',
@@ -461,7 +610,6 @@ export function createSeedOrders(products: Product[]): OrderRecord[] {
       address: '14, Indiranagar 100 Feet Road',
       city: 'Bengaluru',
       pincode: '560038',
-      gstin: '29AABCU9603R1ZM',
       items: [
         {
           id: vase?.id ?? 'voronoi-twist-vase',

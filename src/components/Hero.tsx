@@ -50,7 +50,7 @@ export function Hero() {
         <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#F7F9FC] to-transparent" />
       </motion.div>
 
-      <div className="relative mx-auto grid min-h-[600px] max-w-7xl items-center gap-10 px-4 py-16 sm:px-6 md:min-h-[660px] lg:grid-cols-12 lg:px-8 lg:py-20">
+      <div className="relative mx-auto grid min-h-[500px] max-w-7xl items-center gap-8 px-4 py-12 sm:min-h-[580px] sm:gap-10 sm:px-6 sm:py-16 lg:min-h-[660px] lg:grid-cols-12 lg:px-8 lg:py-20">
         {/* Left Copy Column — starts immediately visible for crisp LCP */}
         <motion.div
           initial={{ y: 12 }}
@@ -70,20 +70,20 @@ export function Hero() {
             <span>Design, Print, Innovate — by MRS Solutions</span>
           </div>
 
-          <h1 className="max-w-xl text-[clamp(2.5rem,5vw,4.35rem)] font-bold leading-[1.03] tracking-[-0.035em] text-[#011B42]">
+          <h1 className="max-w-xl text-[clamp(2rem,5.2vw,4.35rem)] font-bold leading-[1.04] tracking-[-0.035em] text-[#011B42]">
             Sculptural 3D printed articles built to order.
           </h1>
 
-          <p className="mt-5 max-w-lg text-[17px] leading-[1.6] text-[#283F60] sm:text-[18px]">
+          <p className="mt-4 max-w-lg text-[15.5px] leading-[1.6] text-[#283F60] sm:mt-5 sm:text-[18px]">
             Shop architectural lamps, water-sealed planters, and modular desk gear—or upload your
             own STL file for instant INR pricing manufactured at 0.12&nbsp;mm precision.
           </p>
 
           {/* Primary Actions */}
-          <div className="mt-8 flex flex-wrap items-center gap-3.5">
+          <div className="mt-7 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3.5">
             <a
               href="#shop"
-              className="group inline-flex min-h-[50px] items-center gap-2.5 rounded-full bg-[#062758] px-7 text-[15px] font-semibold text-white shadow-[0_10px_24px_-10px_rgba(1,27,66,0.55)] transition-[background-color,transform] duration-200 hover:-translate-y-0.5 hover:bg-[#0367D9]"
+              className="group inline-flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-full bg-[#062758] px-7 text-[15px] font-semibold text-white shadow-[0_10px_24px_-10px_rgba(1,27,66,0.55)] transition-[background-color,transform] duration-200 hover:-translate-y-0.5 hover:bg-[#0367D9] sm:min-h-[50px] sm:w-auto"
             >
               <span>Shop Articles</span>
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
@@ -91,7 +91,7 @@ export function Hero() {
 
             <a
               href="#custom-studio"
-              className="inline-flex min-h-[50px] items-center gap-2.5 rounded-full border border-[#B4C6DF] bg-white/95 px-6 text-[15px] font-semibold text-[#062758] shadow-sm transition-[border-color,color,transform] duration-200 hover:-translate-y-0.5 hover:border-[#0367D9] hover:text-[#0367D9]"
+              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-full border border-[#B4C6DF] bg-white/95 px-6 text-[15px] font-semibold text-[#062758] shadow-sm transition-[border-color,color,transform] duration-200 hover:-translate-y-0.5 hover:border-[#0367D9] hover:text-[#0367D9] sm:min-h-[50px] sm:w-auto"
             >
               <Upload className="h-4 w-4 text-[#0367D9]" aria-hidden="true" />
               <span>Order Custom Print</span>
@@ -99,22 +99,22 @@ export function Hero() {
           </div>
 
           {/* Grounded Hard Facts */}
-          <dl className="mt-10 grid max-w-xl grid-cols-3 gap-4 border-t border-[#CBD8EA]/90 pt-6">
+          <dl className="mt-8 grid max-w-xl grid-cols-3 gap-2.5 border-t border-[#CBD8EA]/90 pt-5 sm:mt-10 sm:gap-4 sm:pt-6">
             <div>
-              <dt className="text-[12.5px] font-medium text-[#4C6485]">Layer Accuracy</dt>
-              <dd className="font-mono-spec mt-0.5 text-[18px] font-bold text-[#011B42] sm:text-[20px]">
+              <dt className="text-[11.5px] font-medium text-[#4C6485] sm:text-[12.5px]">Layer Accuracy</dt>
+              <dd className="font-mono-spec mt-0.5 text-[15px] font-bold text-[#011B42] sm:text-[18px] lg:text-[20px]">
                 0.12 mm
               </dd>
             </div>
             <div>
-              <dt className="text-[12.5px] font-medium text-[#4C6485]">Dispatch Time</dt>
-              <dd className="font-mono-spec mt-0.5 text-[18px] font-bold text-[#011B42] sm:text-[20px]">
+              <dt className="text-[11.5px] font-medium text-[#4C6485] sm:text-[12.5px]">Dispatch Time</dt>
+              <dd className="font-mono-spec mt-0.5 text-[15px] font-bold text-[#011B42] sm:text-[18px] lg:text-[20px]">
                 48–72 hrs
               </dd>
             </div>
             <div>
-              <dt className="text-[12.5px] font-medium text-[#4C6485]">Starting From</dt>
-              <dd className="font-mono-spec mt-0.5 text-[18px] font-bold text-[#011B42] sm:text-[20px]">
+              <dt className="text-[11.5px] font-medium text-[#4C6485] sm:text-[12.5px]">Starting From</dt>
+              <dd className="font-mono-spec mt-0.5 text-[15px] font-bold text-[#011B42] sm:text-[18px] lg:text-[20px]">
                 ₹699
               </dd>
             </div>
